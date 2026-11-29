@@ -7,9 +7,10 @@ export const onSwMessage = (fn: Listener) => { notify = fn; };
 const JUST_UPDATED = 'wx:just-updated';
 
 /**
- * Registers the service worker and keeps the app cache current:
- *  - checks GitHub Pages for a new build on launch, every 30 min, and whenever the app comes back to the foreground
- *  - a new build installs, replaces the old cache and the app reloads itself (autoUpdate)
+ * Registers the service worker and keeps the app current:
+ *  - checks GitHub Pages for a new build on launch, every 30 min, when the app returns to the
+ *    foreground, and when the connection comes back
+ *  - a new build activates straight away (skipWaiting), replaces the old cache, and the app reloads
  */
 export function setupServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
@@ -19,12 +20,13 @@ export function setupServiceWorker() {
     setTimeout(() => notify('Updated to the latest version'), 600);
   }
 
-  const updateSW = registerSW({
+  // Only an update (not the very first install) swaps an existing controller
+  if (navigator.serviceWorker.controller) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => sessionStorage.setItem(JUST_UPDATED, '1'));
+  }
+
+  registerSW({
     immediate: true,
-    onNeedRefresh() {
-      sessionStorage.setItem(JUST_UPDATED, '1');
-      updateSW(true);
-    },
     onOfflineReady() {
       notify('Ready to work offline');
     },

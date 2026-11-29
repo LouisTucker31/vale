@@ -39,7 +39,7 @@ export default defineConfig({
     react(),
     rootIcons(),
     VitePWA({
-      registerType: 'prompt', // sw.ts accepts every update straight away (silent auto-update + toast)
+      registerType: 'autoUpdate', // new versions activate immediately, even if the open page is broken
       injectRegister: false,
       includeManifestIcons: false, // icons are already picked up by globPatterns (duplicates break install)
       manifest: {
@@ -63,6 +63,11 @@ export default defineConfig({
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
         clientsClaim: true,
+        skipWaiting: true,
+        // Only files with a content hash in their name (index-AbC123xy.js) are safe to cache without a
+        // revision. Everything else (index.html, icons, manifest) gets a revision so each deploy
+        // downloads them fresh instead of reusing a stale copy from the browser's HTTP cache.
+        dontCacheBustURLsMatching: /-[A-Za-z0-9_-]{8}\.(?:js|css|woff2?)$/,
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/api\.open-meteo\.com\/.*/i,
