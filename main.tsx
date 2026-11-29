@@ -30,4 +30,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>
 );
 
+// Tell the boot script in index.html the app started (and clear its one-shot repair flag)
+(window as Window & { __VALE_BOOTED__?: boolean }).__VALE_BOOTED__ = true;
+sessionStorage.removeItem('vale-heal');
+if (location.search.includes('r=')) history.replaceState(null, '', location.pathname);
+
 setupServiceWorker();

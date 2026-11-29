@@ -4,16 +4,67 @@
     <meta charset="UTF-8" />
     <!-- No manual zoom; viewport-fit=cover for full-bleed under the notch -->
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#2b3245" />
+    <meta name="theme-color" content="#10131f" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Vale" />
     <meta name="format-detection" content="telephone=no" />
     <title>Vale</title>
+    <!-- Inline boot styles: the app is never a blank white screen, even before the CSS file loads -->
+    <style>
+      html, body { margin: 0; background: #10131f; color: #e9e6f0; }
+      #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+        font: 15px -apple-system, BlinkMacSystemFont, sans-serif; text-align: center; padding: 24px; }
+      #boot i { width: 28px; height: 28px; border-radius: 50%; border: 2.5px solid rgba(255,255,255,.2); border-top-color: #fff; animation: bootspin .9s linear infinite; }
+      #boot button { font: inherit; color: #fff; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); border-radius: 99px; padding: 11px 22px; }
+      #boot [hidden] { display: none; }
+      @keyframes bootspin { to { transform: rotate(360deg); } }
+    </style>
+    <!-- Self-heal: if a stale cached page points at files that no longer exist (e.g. just after a
+         deploy), clear the service worker + caches and reload once. Must run before the app script. -->
+    <script>
+      (function () {
+        var KEY = 'vale-heal';
+        var healing = false;
+        function showRetry() {
+          var m = document.getElementById('boot-msg'), b = document.getElementById('boot-retry'), s = document.getElementById('boot-spin');
+          if (m) m.textContent = "Vale couldn't load. Check your connection and try again.";
+          if (b) b.hidden = false;
+          if (s) s.hidden = true;
+        }
+        function heal() {
+          if (healing || window.__VALE_BOOTED__) return;
+          if (!navigator.onLine) return showRetry(); // offline: never wipe the offline copy
+          if (sessionStorage.getItem(KEY)) return showRetry(); // already tried once this session
+          healing = true;
+          sessionStorage.setItem(KEY, '1');
+          var jobs = [];
+          if ('serviceWorker' in navigator) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+          if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }));
+          Promise.all(jobs).catch(function () {}).then(function () {
+            var u = new URL(location.href); u.searchParams.set('r', Date.now()); location.replace(u.toString());
+          });
+        }
+        window.__valeRetry = function () { sessionStorage.removeItem(KEY); heal(); };
+        // A missing script or stylesheet fires an error on the element (captured here)
+        window.addEventListener('error', function (e) {
+          var t = e.target;
+          if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) heal();
+        }, true);
+        // Safety net: if the app hasn't started after 8s, assume a broken cache
+        setTimeout(heal, 8000);
+      })();
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot">
+        <i id="boot-spin"></i>
+        <span id="boot-msg"></span>
+        <button id="boot-retry" hidden onclick="window.__valeRetry()">Try again</button>
+      </div>
+    </div>
     <script type="module" src="./main.tsx"></script>
   </body>
 </html>
