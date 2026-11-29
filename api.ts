@@ -1,0 +1,76 @@
+import type { Forecast, Place } from './types';
+
+const FORECAST = 'https://api.open-meteo.com/v1/forecast';
+const GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search';
+// Free, keyless client-side reverse geocoder (used only to name your GPS location)
+const REVERSE = 'https://api.bigdatacloud.net/data/reverse-geocode-client';
+
+export async function fetchForecast(lat: number, lon: number, signal?: AbortSignal): Promise<Forecast> {
+  const params = new URLSearchParams({
+    latitude: lat.toFixed(4),
+    longitude: lon.toFixed(4),
+    current: [
+      'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'is_day', 'weather_code',
+      'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation', 'pressure_msl'
+    ].join(','),
+    hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
+    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+    timezone: 'auto',
+    forecast_days: '10',
+    wind_speed_unit: 'kmh'
+  });
+  const res = await fetch(`${FORECAST}?${params}`, { signal });
+  if (!res.ok) throw new Error(`Forecast request failed (${res.status})`);
+  return res.json();
+}
+
+interface GeoResult {
+  id: number;
+  name: string;
+  latitude: number;
+  longitude: number;
+  country?: string;
+  admin1?: string;
+}
+
+export interface SearchResult extends Place {
+  detail: string;
+}
+
+export async function searchPlaces(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
+  const params = new URLSearchParams({ name: query, count: '8', language: 'en', format: 'json' });
+  const res = await fetch(`${GEOCODE}?${params}`, { signal });
+  if (!res.ok) throw new Error('Search failed');
+  const json: { results?: GeoResult[] } = await res.json();
+  return (json.results ?? []).map((r) => ({
+    id: String(r.id),
+    name: r.name,
+    region: r.country ?? '',
+    lat: r.latitude,
+    lon: r.longitude,
+    detail: [r.admin1, r.country].filter(Boolean).join(', ')
+  }));
+}
+
+export async function reverseGeocode(lat: number, lon: number): Promise<{ name: string; region: string }> {
+  try {
+    const params = new URLSearchParams({ latitude: String(lat), longitude: String(lon), localityLanguage: 'en' });
+    const res = await fetch(`${REVERSE}?${params}`);
+    if (!res.ok) throw new Error();
+    const j = await res.json();
+    return { name: j.city || j.locality || 'My Location', region: j.countryName || '' };
+  } catch {
+    return { name: 'My Location', region: '' };
+  }
+}
+
+export function getDevicePosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => {
+    if (!('geolocation' in navigator)) return reject(new Error('Location not supported'));
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      enableHighAccuracy: false,
+      timeout: 10000,
+      maximumAge: 10 * 60 * 1000
+    });
+  });
+}
