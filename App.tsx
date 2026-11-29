@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sky } from './Sky';
-import { HeartIcon, MenuIcon, PinIcon } from './Icons';
+import { MenuIcon, PinIcon, SearchIcon } from './Icons';
 import { DailyList, Details, HourlyStrip } from './ForecastSections';
-import { SearchSheet } from './SearchSheet';
-import { MenuSheet } from './MenuSheet';
+import { SearchPage } from './SearchPage';
+import { SettingsPage } from './SettingsPage';
 import { StatusScreen } from './StatusScreen';
 import { useOnline } from './useOnline';
 import { useWeather } from './useWeather';
@@ -65,21 +65,14 @@ export default function App() {
     if (!place) locate(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- favourites ----
-  const isSaved = !!place && saved.some((p) => p.id === place.id);
-  const toggleSaved = () => {
-    if (!place) return;
+  // ---- favourites (managed from the Search page) ----
+  const toggleSaved = (p: Place) => {
     haptic();
-    const next = isSaved ? saved.filter((p) => p.id !== place.id) : [...saved, place];
+    const on = saved.some((x) => x.id === p.id);
+    const next = on ? saved.filter((x) => x.id !== p.id) : [...saved, p];
     setSaved(next);
     store.setPlaces(next);
-    showToast(isSaved ? `Removed ${place.name}` : `Saved ${place.name}`);
-  };
-  const removeSaved = (p: Place) => {
-    haptic();
-    const next = saved.filter((x) => x.id !== p.id);
-    setSaved(next);
-    store.setPlaces(next);
+    showToast(on ? `Removed ${p.name}` : `Saved ${p.name}`);
   };
   const updateSettings = (s: Settings) => {
     haptic();
@@ -103,7 +96,8 @@ export default function App() {
   const scroller = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number; pulling: boolean; axis: 'x' | 'y' | null } | null>(null);
   const [pull, setPull] = useState(0);
-  const [scrolled, setScrolled] = useState(false);
+  const [scrolled, setScrolled] = useState(false);   // dims the sky
+  const [collapsed, setCollapsed] = useState(false); // shrinks the header
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -157,7 +151,7 @@ export default function App() {
     <div className="app">
       <Sky kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} />
 
-      <header className={`topbar ${scrolled ? 'is-scrolled' : ''}`}>
+      <header className={`topbar ${collapsed ? 'is-collapsed' : ''}`}>
         <button className="icon-btn" aria-label="Menu" onClick={() => { haptic(); setMenuOpen(true); }}>
           <MenuIcon />
         </button>
@@ -165,15 +159,19 @@ export default function App() {
           <span className="place__name"><PinIcon />{place?.name}</span>
           {place?.region && <span className="place__region">{place.region}</span>}
         </button>
-        <button className={`icon-btn ${isSaved ? 'is-saved' : ''}`} aria-label={isSaved ? 'Remove from saved' : 'Save location'} aria-pressed={isSaved} onClick={toggleSaved}>
-          <HeartIcon filled={isSaved} />
+        <button className="icon-btn" aria-label="Search locations" onClick={() => { haptic(); setSearchOpen(true); }}>
+          <SearchIcon size={25} />
         </button>
       </header>
 
       <main
         ref={scroller}
         className="scroll"
-        onScroll={(e) => setScrolled((e.target as HTMLElement).scrollTop > 140)}
+        onScroll={(e) => {
+          const y = (e.target as HTMLElement).scrollTop;
+          setCollapsed(y > 30);
+          setScrolled(y > 140);
+        }}
         onTouchStart={onTouchStart}
         onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
@@ -208,16 +206,19 @@ export default function App() {
         </footer>
       </main>
 
-      <SearchSheet
+      <SearchPage
         open={searchOpen}
         online={online}
+        current={place}
         saved={saved}
+        settings={settings}
         onClose={() => setSearchOpen(false)}
         onPick={choose}
+        onToggleSave={toggleSaved}
         onLocate={() => locate(false)}
         locating={locating}
       />
-      <MenuSheet
+      <SettingsPage
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         saved={saved}
@@ -225,7 +226,6 @@ export default function App() {
         settings={settings}
         onSettings={updateSettings}
         onPick={choose}
-        onRemove={removeSaved}
         onShare={share}
         canShare={canShare}
         fetchedAt={fetchedAt}

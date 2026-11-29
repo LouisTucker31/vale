@@ -11,8 +11,8 @@ export const HeartIcon = ({ filled }: { filled?: boolean }) => (
     <path d="M12 20.5s-7.5-4.6-9.3-9.4C1.5 7.8 3.6 4.5 7 4.5c2 0 3.4 1.1 5 3 1.6-1.9 3-3 5-3 3.4 0 5.5 3.3 4.3 6.6-1.8 4.8-9.3 9.4-9.3 9.4z" />
   </svg>
 );
-export const SearchIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" {...P}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+export const SearchIcon = ({ size = 18 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" {...P}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
 );
 export const LocateIcon = () => (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M21 3 3 10.5l7.5 2.9L13.4 21z" /></svg>
@@ -31,4 +31,7 @@ export const OfflineCloud = () => (
     <path d="M20 46h26a9 9 0 0 0 1.2-17.9A13 13 0 0 0 23 25a10.5 10.5 0 0 0-3 21z" opacity=".9" />
     <path d="M10 10l44 44" />
   </svg>
+);
+export const ChevronLeft = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" {...P} strokeWidth={2.2}><path d="M15 5l-7 7 7 7" /></svg>
 );

@@ -30,11 +30,20 @@ interface GeoResult {
   latitude: number;
   longitude: number;
   country?: string;
+  country_code?: string;
   admin1?: string;
 }
 
 export interface SearchResult extends Place {
   detail: string;
+}
+
+/** Short, friendly country names ("United Kingdom", not the full official name). */
+export function countryName(code?: string, fallback = ''): string {
+  try {
+    if (code) return new Intl.DisplayNames(['en-GB'], { type: 'region' }).of(code.toUpperCase()) ?? fallback;
+  } catch { /* older browsers */ }
+  return fallback;
 }
 
 export async function searchPlaces(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
@@ -45,10 +54,10 @@ export async function searchPlaces(query: string, signal?: AbortSignal): Promise
   return (json.results ?? []).map((r) => ({
     id: String(r.id),
     name: r.name,
-    region: r.country ?? '',
+    region: countryName(r.country_code, r.country ?? ''),
     lat: r.latitude,
     lon: r.longitude,
-    detail: [r.admin1, r.country].filter(Boolean).join(', ')
+    detail: [r.admin1, countryName(r.country_code, r.country ?? '')].filter(Boolean).join(', ')
   }));
 }
 
@@ -58,7 +67,7 @@ export async function reverseGeocode(lat: number, lon: number): Promise<{ name: 
     const res = await fetch(`${REVERSE}?${params}`);
     if (!res.ok) throw new Error();
     const j = await res.json();
-    return { name: j.city || j.locality || 'My Location', region: j.countryName || '' };
+    return { name: j.city || j.locality || 'My Location', region: countryName(j.countryCode, j.countryName) };
   } catch {
     return { name: 'My Location', region: '' };
   }

@@ -9,6 +9,17 @@ import './styles.css';
 import App from './App';
 import { setupServiceWorker } from './sw';
 
+// True full-screen height for iOS home-screen apps (fixes the strip at the bottom)
+function setAppHeight() {
+  const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
+  const portrait = window.innerHeight >= window.innerWidth;
+  const h = standalone && portrait ? Math.max(window.innerHeight, screen.height) : window.innerHeight;
+  document.documentElement.style.setProperty('--app-h', `${h}px`);
+}
+setAppHeight();
+window.addEventListener('resize', setAppHeight);
+window.addEventListener('orientationchange', setAppHeight);
+
 // Block pinch / double-tap zoom (iOS ignores user-scalable=no in some contexts)
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
