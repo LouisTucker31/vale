@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Sky } from './Sky';
+import { SkyStack } from './Sky';
 import { MenuIcon, PinIcon, SearchIcon } from './Icons';
 import { DailyList, HourlyStrip } from './ForecastSections';
 import { DaySheet } from './DaySheet';
@@ -9,6 +9,7 @@ import { StatusScreen } from './StatusScreen';
 import { useOnline } from './useOnline';
 import { useWeather } from './useWeather';
 import { usePullToRefresh } from './usePullToRefresh';
+import { useSwipePlaces } from './useSwipePlaces';
 import { getDevicePosition, reverseGeocode } from './api';
 import { store } from './storage';
 import { codeInfo } from './weatherCodes';
@@ -31,7 +32,7 @@ export default function App() {
   const openDay = (i: number) => { haptic(); setDay(i); setDayOpen(true); };
   const [locating, setLocating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const { data, fetchedAt, loading, error, refresh } = useWeather(place, online);
+  const { data, fetchedAt, loading, error, pending, refresh } = useWeather(place, online);
 
   const toastTimer = useRef<number>();
   const showToast = useCallback((m: string) => {
@@ -104,22 +105,15 @@ export default function App() {
   const { scrollRef: scroller, contentRef, indicatorRef } = usePullToRefresh(doRefresh, [!!data]);
   const [scrolled, setScrolled] = useState(false);   // dims the sky
 
-  // ---- horizontal swipe on the temperature cycles through saved places ----
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => {
-    swipe.current = (e.target as HTMLElement).closest('.hero') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  // ---- swipe left/right between saved places (animated) ----
+  const swipeTo = (dir: 1 | -1) => {
+    if (saved.length < 2) return;
+    const idx = place ? saved.findIndex((p) => p.id === place.id) : -1;
+    const next = dir === 1 ? (idx + 1) % saved.length : (idx - 1 + saved.length) % saved.length;
+    setPlace(saved[next]);
+    store.setSelected(saved[next]);
   };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const s = swipe.current;
-    swipe.current = null;
-    if (!s) return;
-    const dx = e.changedTouches[0].clientX - s.x, dy = e.changedTouches[0].clientY - s.y;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && saved.length > 1) {
-      const idx = place ? saved.findIndex((p) => p.id === place.id) : -1;
-      const next = dx < 0 ? (idx + 1) % saved.length : (idx - 1 + saved.length) % saved.length;
-      choose(saved[next]);
-    }
-  };
+  useSwipePlaces(scroller, contentRef, saved.length, swipeTo, !!data);
 
   // ---- states without data ----
   if (!data) {
@@ -135,7 +129,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <Sky kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} />
+      <SkyStack kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} />
 
 
       <main
@@ -145,12 +139,15 @@ export default function App() {
           const y = (e.target as HTMLElement).scrollTop;
           setScrolled(y > 140);
         }}
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
       >
-        <div className="ptr" ref={indicatorRef} aria-hidden="true"><span className="spinner spinner--sm" /></div>
+        <div className="ptr" ref={indicatorRef} aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="28" height="28">
+            <circle cx="14" cy="14" r="11" className="ptr__track" />
+            <circle cx="14" cy="14" r="11" className="ptr__arc" strokeDasharray={2 * Math.PI * 11} strokeDashoffset={2 * Math.PI * 11} />
+          </svg>
+        </div>
         {loading && <div className="loading-bar" />}
-        <div className="scroll__inner" ref={contentRef}>
+        <div className={`scroll__inner ${pending ? 'is-pending' : ''}`} ref={contentRef}>
 
         <header className="topbar">
           <button className="icon-btn" aria-label="Menu" onClick={() => { haptic(); setMenuOpen(true); }}>
@@ -165,7 +162,13 @@ export default function App() {
           </button>
         </header>
 
-        {!online && fetchedAt && (
+        {!online && pending && place && (
+          <div className="banner">Offline · no saved forecast for {place.name} yet</div>
+        )}
+        {online && pending && error && place && (
+          <div className="banner">Couldn't load {place.name} · pull down to retry</div>
+        )}
+        {!online && !pending && fetchedAt && (
           <div className="banner">Offline · showing forecast from {ago(fetchedAt)}</div>
         )}
 

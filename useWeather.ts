@@ -10,12 +10,13 @@ interface State {
   fetchedAt: number | null;
   loading: boolean;
   error: string | null;
+  pending: boolean; // showing the previous place's data while this place's first forecast loads
 }
 
 export function useWeather(place: Place | null, online: boolean) {
   const [state, setState] = useState<State>(() => {
     const c = place ? store.getForecast(place) : null;
-    return { data: c?.data ?? null, fetchedAt: c?.fetchedAt ?? null, loading: false, error: null };
+    return { data: c?.data ?? null, fetchedAt: c?.fetchedAt ?? null, loading: false, error: null, pending: false };
   });
   const ctrl = useRef<AbortController | null>(null);
   const fetchedAtRef = useRef<number | null>(state.fetchedAt);
@@ -35,7 +36,7 @@ export function useWeather(place: Place | null, online: boolean) {
       const data = await fetchForecast(place.lat, place.lon, ac.signal);
       const fetchedAt = Date.now();
       store.setForecast(place, { data, fetchedAt });
-      setState({ data, fetchedAt, loading: false, error: null });
+      setState({ data, fetchedAt, loading: false, error: null, pending: false });
     } catch (e) {
       if ((e as Error).name === 'AbortError') return;
       setState((s) => ({ ...s, loading: false, error: (e as Error).message || 'Could not load weather' }));
@@ -46,7 +47,11 @@ export function useWeather(place: Place | null, online: boolean) {
   useEffect(() => {
     if (!place) return;
     const c = store.getForecast(place);
-    setState({ data: c?.data ?? null, fetchedAt: c?.fetchedAt ?? null, loading: false, error: null });
+    // No saved forecast for this place yet: keep the current screen (faded) rather than
+    // dropping back to the loading screen, then swap in the new forecast when it arrives.
+    setState((prev) => c
+      ? { data: c.data, fetchedAt: c.fetchedAt, loading: false, error: null, pending: false }
+      : { ...prev, loading: false, error: null, pending: !!prev.data });
     refresh();
     return () => ctrl.current?.abort();
   }, [refresh]); // eslint-disable-line react-hooks/exhaustive-deps

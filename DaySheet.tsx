@@ -45,10 +45,14 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
     return () => clearTimeout(t);
   }, [open]);
 
-  // keep the selected day visible in the picker
+  // keep the selected day centred in the picker. (Scroll only the picker itself:
+  // scrollIntoView also scrolls every parent, which made the whole app lurch on open.)
   useEffect(() => {
-    const el = pickRef.current?.querySelector<HTMLElement>('.is-on');
-    el?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: shown ? 'smooth' : 'auto' });
+    const strip = pickRef.current;
+    const el = strip?.querySelector<HTMLElement>('.is-on');
+    if (!strip || !el) return;
+    const left = el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: shown ? 'smooth' : 'auto' });
   }, [day, mounted, shown]);
 
   /*
@@ -184,8 +188,8 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
                 chart={(cursor, onScrub) => (
                   <LineChart pts={tempPts} nowX={d.nowX} fmt={(v) => `${Math.round(v)}°`} tone="warm" markHiLo cursor={cursor} onScrub={onScrub} />
                 )}
-                footer={
-                  <div className="seg seg--wide" role="radiogroup">
+                action={
+                  <div className="chips" role="radiogroup" aria-label="Temperature type">
                     {(['actual', 'feels'] as const).map((m) => (
                       <button key={m} role="radio" aria-checked={tempMode === m} className={tempMode === m ? 'is-on' : ''} onClick={() => { haptic(); setTempMode(m); }}>
                         {m === 'actual' ? 'Actual' : 'Feels like'}
@@ -255,8 +259,9 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
 }
 
 /** A chart card whose subtitle turns into a live read-out while you drag across the chart. */
-function ChartCard({ title, summary, readout, chart, footer }: {
+function ChartCard({ title, summary, readout, chart, footer, action }: {
   title: string;
+  action?: ReactNode;
   summary: string;
   readout: (x: number) => string;
   chart: (cursor: number | null, onScrub: (x: number | null) => void) => ReactNode;
@@ -272,7 +277,7 @@ function ChartCard({ title, summary, readout, chart, footer }: {
   return (
     <section className="card">
       <div className="card__head">
-        <h3>{title}</h3>
+        <div className="card__row"><h3>{title}</h3>{action}</div>
         <span className={cursor != null ? 'is-live' : ''}>{cursor != null ? readout(cursor) : summary}</span>
       </div>
       {chart(cursor, onScrub)}

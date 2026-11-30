@@ -106,13 +106,16 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .scroll::-webkit-scrollbar { display: none; }
 
 .ptr {
-  position: absolute; top: calc(var(--safe-t) + 18px); left: 50%; z-index: 3; pointer-events: none;
-  width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%;
-  background: rgba(20, 24, 38, 0.55); border: 1px solid var(--line);
-  opacity: 0; transform: translate3d(-50%, -36px, 0) scale(0.6);
+  position: absolute; top: calc(var(--safe-t) + 14px); left: 50%; z-index: 3; pointer-events: none;
+  opacity: 0; transform: translate3d(-50%, -20px, 0);
+  filter: drop-shadow(0 2px 8px rgba(10, 12, 25, 0.35));
 }
-.ptr .spinner { animation: none; border-top-color: #fff; }
-.ptr.is-busy .spinner { animation: spin 0.8s linear infinite; }
+.ptr svg { display: block; transform: rotate(-90deg); }
+.ptr__track { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 2; }
+.ptr__arc { fill: none; stroke: #f6d2b2; stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset 0.08s linear; }
+.ptr.is-busy svg { animation: ptrspin 0.9s linear infinite; }
+.ptr.is-busy .ptr__arc { stroke-dashoffset: 48 !important; transition: none; }
+@keyframes ptrspin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
 .loading-bar { position: fixed; top: var(--safe-t); left: 0; right: 0; height: 2px; z-index: 6; overflow: hidden; }
 .loading-bar::after { content: ''; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8), transparent); animation: bar 1.1s ease-in-out infinite; }
 @keyframes bar { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
@@ -279,7 +282,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .daysheet-scrim { position: absolute; inset: 0; background: rgba(4, 6, 14, 0.45); opacity: 0; transition: opacity 0.38s ease; }
 .daysheet-root.is-open .daysheet-scrim { opacity: 1; }
 .daysheet {
-  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--safe-t) + 64px); /* gap shows the app behind: tap it to close */
+  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--safe-t) + 26px); /* gap shows the app behind: tap it to close */
   will-change: transform;
   display: flex; flex-direction: column; overflow: hidden;
   background: linear-gradient(180deg, #232944 0%, #1a1e31 30%, #12151f 100%);
@@ -372,3 +375,20 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .card__note { margin: 6px 4px 0; font-size: 12px; color: var(--ink-3); }
 .seg--wide { display: flex; margin-top: 10px; }
 .seg--wide button { flex: 1; padding: 8px 10px; }
+
+/* sky cross-fade when the place or conditions change */
+.sky-layer { position: absolute; inset: 0; }
+.sky-layer--in { animation: skyin 0.8s ease both; }
+@keyframes skyin { from { opacity: 0; } to { opacity: 1; } }
+
+/* card header row + Actual / Feels like chips */
+.card__row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.chips { display: flex; gap: 4px; }
+.chips button {
+  padding: 5px 11px; border-radius: 99px; font-size: 12.5px; font-weight: 500; letter-spacing: 0.01em;
+  color: var(--ink-2); border: 1px solid var(--line); background: transparent; transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.chips button.is-on { background: linear-gradient(160deg, #fbe3c7, #e7b48f); color: #1d2133; border-color: transparent; }
+.chips button:active { transform: scale(0.95); }
+.scroll__inner { transition: opacity 0.3s ease; }
+.scroll__inner.is-pending .hero, .scroll__inner.is-pending .hourly, .scroll__inner.is-pending .daily { opacity: 0.4; transition: opacity 0.3s ease; }

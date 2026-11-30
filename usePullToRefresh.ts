@@ -20,14 +20,17 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void, deps:
     const scroller = scrollRef.current, content = contentRef.current, ind = indicatorRef.current;
     if (!scroller || !content || !ind) return;
     let startX = 0, startY = 0, pull = 0, tracking = false, pulling = false, busy = false, armed = false, raf = 0;
-    const spinner = ind.firstElementChild as HTMLElement | null;
+    const arc = ind.querySelector<SVGCircleElement>('.ptr__arc');
+    const CIRC = 2 * Math.PI * 11;
 
     const paint = () => {
       raf = 0;
       content.style.transform = pull ? `translate3d(0, ${pull}px, 0)` : '';
-      ind.style.opacity = String(Math.min(1, pull / TRIGGER));
-      ind.style.transform = `translate3d(-50%, ${Math.min(pull, HOLD) - 36}px, 0) scale(${0.6 + 0.4 * Math.min(1, pull / TRIGGER)})`;
-      if (spinner && !busy) spinner.style.transform = `rotate(${pull * 3}deg)`;
+      const p = Math.min(1, pull / TRIGGER);
+      ind.style.opacity = String(p);
+      ind.style.transform = `translate3d(-50%, ${Math.min(pull, HOLD) * 0.55 - 20}px, 0)`;
+      // the ring draws itself as you pull, and is complete at the refresh point
+      if (arc && !busy) arc.style.strokeDashoffset = String(CIRC * (1 - p * 0.92));
     };
     const animateTo = (to: number) => {
       content.style.transition = ind.style.transition = 'transform 0.35s cubic-bezier(0.2, 0.9, 0.25, 1), opacity 0.3s ease';
@@ -72,6 +75,7 @@ export function usePullToRefresh(onRefresh: () => Promise<unknown> | void, deps:
         try { await refreshRef.current(); } catch { /* shown elsewhere */ }
         await new Promise((r) => setTimeout(r, 350));
         ind.classList.remove('is-busy');
+        if (arc) arc.style.strokeDashoffset = String(CIRC);
         busy = false;
       }
       animateTo(0);
