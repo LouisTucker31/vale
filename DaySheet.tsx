@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { WeatherIcon } from './WeatherIcon';
-import { CloseIcon } from './Icons';
-import { PrecipChart, TempChart, WindChart, hourOf, type Pt } from './Charts';
+import { BarChart, LineChart, hourOf, nearest, type Pt } from './Charts';
 import { codeIcon, codeLabel } from './weatherCodes';
 import {
   amount, clockLabel, compass, durationLabel, fullDayLabel, hourLabel, temp, uvLabel,
@@ -26,11 +25,14 @@ const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.le
 export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
-  const [dragY, setDragY] = useState(0);
-  const drag = useRef<number | null>(null);
-  const swipe = useRef<{ x: number; y: number } | null>(null);
-  const pickRef = useRef<HTMLDivElement>(null);
+  const [tempMode, setTempMode] = useState<'actual' | 'feels'>('actual');
+  const sheetRef = useRef<HTMLElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pickRef = useRef<HTMLDivElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -39,7 +41,7 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
       return () => cancelAnimationFrame(r);
     }
     setShown(false);
-    const t = setTimeout(() => setMounted(false), 380);
+    const t = setTimeout(() => setMounted(false), 420);
     return () => clearTimeout(t);
   }, [open]);
 
@@ -49,13 +51,77 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
     el?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: shown ? 'smooth' : 'auto' });
   }, [day, mounted, shown]);
 
+  /*
+   * Swipe-down to dismiss. The sheet follows the finger by writing its transform directly
+   * (no React re-render per frame, which is what made it jumpy). Works from the handle/header,
+   * and from the content when it is scrolled to the top — like a native iOS sheet.
+   */
+  useEffect(() => {
+    if (!mounted) return;
+    const sheet = sheetRef.current, scrim = scrimRef.current, scroller = scrollRef.current;
+    if (!sheet || !scrim || !scroller) return;
+    let startY = 0, lastY = 0, lastT = 0, vel = 0, dy = 0, tracking = false, dragging = false, fromTop = false;
+    let raf = 0;
+    const paint = () => {
+      raf = 0;
+      sheet.style.transform = `translate3d(0, ${dy}px, 0)`;
+      scrim.style.opacity = String(Math.max(0, 1 - dy / (sheet.offsetHeight || 800)));
+    };
+    const onStart = (e: TouchEvent) => {
+      const target = e.target as HTMLElement;
+      if (target.closest('.daypick, .chart, .amounts, .seg')) return; // these scroll/scrub sideways
+      fromTop = !!target.closest('.daysheet__top');
+      if (!fromTop && scroller.scrollTop > 0) return;
+      tracking = true; dragging = false;
+      startY = lastY = e.touches[0].clientY; lastT = performance.now(); vel = 0; dy = 0;
+    };
+    const onMove = (e: TouchEvent) => {
+      if (!tracking) return;
+      const y = e.touches[0].clientY;
+      const d = y - startY;
+      if (!dragging) {
+        if (d > 6 && (fromTop || scroller.scrollTop <= 0)) {
+          dragging = true;
+          sheet.style.transition = 'none';
+          scrim.style.transition = 'none';
+        } else if (d < -6 && !fromTop) { tracking = false; return; } // normal upward scroll
+        else return;
+      }
+      e.preventDefault();
+      const now = performance.now();
+      vel = (y - lastY) / Math.max(1, now - lastT);
+      lastY = y; lastT = now;
+      dy = Math.max(0, d);
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    const onEnd = () => {
+      if (!tracking) return;
+      tracking = false;
+      if (!dragging) return;
+      dragging = false;
+      cancelAnimationFrame(raf); raf = 0;
+      sheet.style.transition = '';
+      scrim.style.transition = '';
+      sheet.style.transform = '';
+      scrim.style.opacity = '';
+      if (dy > 130 || vel > 0.55) closeRef.current();
+      dy = 0;
+    };
+    sheet.addEventListener('touchstart', onStart, { passive: true });
+    sheet.addEventListener('touchmove', onMove, { passive: false });
+    sheet.addEventListener('touchend', onEnd);
+    sheet.addEventListener('touchcancel', onEnd);
+    return () => {
+      sheet.removeEventListener('touchstart', onStart);
+      sheet.removeEventListener('touchmove', onMove);
+      sheet.removeEventListener('touchend', onEnd);
+      sheet.removeEventListener('touchcancel', onEnd);
+      cancelAnimationFrame(raf);
+    };
+  }, [mounted]);
+
   const d = useMemo(() => buildDay(f, s, day), [f, s, day]);
   if (!mounted) return null;
-
-  // drag the handle/header down to dismiss
-  const onDown = (e: React.PointerEvent) => { drag.current = e.clientY; (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId); };
-  const onMove = (e: React.PointerEvent) => { if (drag.current != null) setDragY(Math.max(0, e.clientY - drag.current)); };
-  const onUp = () => { if (drag.current == null) return; drag.current = null; if (dragY > 120) onClose(); setDragY(0); };
 
   // swipe the summary left/right to change day
   const sStart = (e: React.TouchEvent) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; };
@@ -69,20 +135,17 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
   };
 
   const pick = (i: number) => { haptic(); onDay(i); scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const unitW = windUnit(s);
+  const tempPts = tempMode === 'feels' && d.feels.length ? d.feels : d.temp;
 
   return (
     <div className={`daysheet-root ${shown ? 'is-open' : ''}`}>
-      <div className="daysheet-scrim" onClick={onClose} />
-      <section className="daysheet" role="dialog" aria-modal="true" aria-label={`Forecast for ${d.title}`}
-        style={dragY ? { transform: `translateY(${dragY}px)`, transition: 'none' } : undefined}>
-        <div className="daysheet__top" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+      <div className="daysheet-scrim" ref={scrimRef} onClick={onClose} aria-label="Close" />
+      <section className="daysheet" ref={sheetRef} role="dialog" aria-modal="true" aria-label={`Forecast for ${d.title}`}>
+        <div className="daysheet__top">
           <span className="daysheet__grab" />
-          <div className="daysheet__head">
-            <button className="round-btn" aria-label="Close" onPointerDown={(e) => e.stopPropagation()} onClick={onClose}><CloseIcon /></button>
-            <h2><WeatherIcon kind={d.icon} size={30} />{d.short}</h2>
-            <span className="round-btn round-btn--ghost" />
-          </div>
-          <div className="daypick" ref={pickRef} onPointerDown={(e) => e.stopPropagation()}>
+          <h2 className="daysheet__title"><WeatherIcon kind={d.icon} size={30} />{d.short}</h2>
+          <div className="daypick" ref={pickRef}>
             {f.daily.time.map((t, i) => {
               const [y, m, dd] = t.split('-').map(Number);
               const wd = new Date(y, m - 1, dd).toLocaleDateString('en-GB', { weekday: 'narrow' });
@@ -111,45 +174,67 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
             <p className="hint">Connect to the internet once to load the detailed graphs for this place.</p>
           ) : (
             <>
-              <section className="card">
-                <div className="card__head">
-                  <h3>Temperature</h3>
-                  <span>{d.hiLoText}</span>
-                </div>
-                <TempChart actual={d.temp} feels={d.feels} nowX={d.nowX} unit="°" />
-                <div className="legend"><i className="lg lg--temp" />Actual <i className="lg lg--dash" />Feels like</div>
-              </section>
+              <ChartCard
+                title="Temperature"
+                summary={tempMode === 'feels' ? `Feels like · high ${d.feelsHi}° · low ${d.feelsLo}°` : d.hiLoText}
+                readout={(x) => {
+                  const a = nearest(d.temp, x), fl = nearest(d.feels, x);
+                  return `${timeAt(x)} · ${a ? Math.round(a.y) : '–'}°${fl ? ` · feels ${Math.round(fl.y)}°` : ''}`;
+                }}
+                chart={(cursor, onScrub) => (
+                  <LineChart pts={tempPts} nowX={d.nowX} fmt={(v) => `${Math.round(v)}°`} tone="warm" markHiLo cursor={cursor} onScrub={onScrub} />
+                )}
+                footer={
+                  <div className="seg seg--wide" role="radiogroup">
+                    {(['actual', 'feels'] as const).map((m) => (
+                      <button key={m} role="radio" aria-checked={tempMode === m} className={tempMode === m ? 'is-on' : ''} onClick={() => { haptic(); setTempMode(m); }}>
+                        {m === 'actual' ? 'Actual' : 'Feels like'}
+                      </button>
+                    ))}
+                  </div>
+                }
+              />
 
-              <section className="card">
-                <div className="card__head">
-                  <h3>{d.snow ? 'Snow' : 'Rain'}</h3>
-                  <span>{d.precipSummary}</span>
-                </div>
-                <PrecipChart bars={d.bars} line={d.precipLine} lineMax={d.precipLineMax} unit={d.snow ? 'cm' : 'mm'} nowX={d.nowX} snow={d.snow} />
-                <div className="legend">
-                  <i className={`lg ${d.snow ? 'lg--snowbar' : 'lg--bar'}`} />{d.snow ? 'Snowfall per 15 min (cm)' : 'Rain per 15 min (mm)'}
-                  <i className={`lg ${d.snow ? 'lg--depth' : 'lg--chance'}`} />{d.snow ? 'Snow depth' : 'Chance'}
-                </div>
-                <div className="amounts" aria-label={d.snow ? 'Snowfall per hour' : 'Rain per hour'}>
-                  {d.hours.map((h) => (
-                    <div key={h.t} className={`amt ${h.past ? 'is-past' : ''} ${h.amount > 0 ? 'is-wet' : ''}`}>
-                      <span className="amt__t">{h.label}</span>
-                      <span className="amt__bar"><i style={{ height: `${Math.min(100, (h.amount / d.amountScale) * 100)}%` }} /></span>
-                      <span className="amt__v">{amount(h.amount)}<small>{d.snow ? 'cm' : 'mm'}</small></span>
-                      <span className="amt__p">{h.chance}%</span>
+              <ChartCard
+                title={d.snow ? 'Snow' : 'Rain'}
+                summary={d.precipSummary}
+                readout={(x) => {
+                  const b = nearest(d.bars, x);
+                  const hr = Math.min(23, Math.floor(Math.max(0, x - 0.01)));
+                  const h = d.hours.find((q) => Number(q.t.slice(11, 13)) === hr);
+                  return d.snow
+                    ? `${timeAt(b?.x ?? x)} · ${amount(b?.y ?? 0)} cm · ${h ? `${Math.round(h.depth)} cm deep` : ''}`
+                    : `${timeAt(b?.x ?? x)} · ${amount(b?.y ?? 0)} mm · ${h?.chance ?? 0}% chance`;
+                }}
+                chart={(cursor, onScrub) => <BarChart bars={d.bars} nowX={d.nowX} snow={d.snow} cursor={cursor} onScrub={onScrub} />}
+                footer={
+                  <>
+                    <p className="card__note">{d.snow ? 'Snowfall' : 'Rain'} every 15 minutes · drag across to see each time</p>
+                    <div className="amounts" aria-label={d.snow ? 'Snowfall per hour' : 'Rain per hour'}>
+                      {d.hours.map((h) => (
+                        <div key={h.t} className={`amt ${h.past ? 'is-past' : ''} ${h.amount > 0 ? 'is-wet' : ''}`}>
+                          <span className="amt__t">{h.label}</span>
+                          <span className="amt__bar"><i style={{ height: `${Math.min(100, (h.amount / d.amountScale) * 100)}%` }} /></span>
+                          <span className="amt__v">{amount(h.amount)}<small>{d.snow ? 'cm' : 'mm'}</small></span>
+                          <span className="amt__p">{h.chance}%</span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </section>
+                  </>
+                }
+              />
 
-              <section className="card">
-                <div className="card__head">
-                  <h3>Wind</h3>
-                  <span>{d.windSummary}</span>
-                </div>
-                <WindChart speed={d.wind} gusts={d.gusts} dirs={d.dirs} nowX={d.nowX} unit={windUnit(s)} />
-                <div className="legend"><i className="lg lg--wind" />Wind <i className="lg lg--gust" />Gusts <i className="lg lg--arrow">➤</i>Direction</div>
-              </section>
+              <ChartCard
+                title="Wind"
+                summary={d.windSummary}
+                readout={(x) => {
+                  const w = nearest(d.wind, x), g = nearest(d.gusts, x), dir = nearest(d.dirsAll, x);
+                  return `${timeAt(x)} · ${w ? Math.round(w.y) : '–'} ${unitW} · gusts ${g ? Math.round(g.y) : '–'}${dir ? ` · ${compass(dir.y)}` : ''}`;
+                }}
+                chart={(cursor, onScrub) => (
+                  <LineChart pts={d.wind} nowX={d.nowX} fmt={(v) => `${Math.round(v)}`} tone="mint" floor={0} cursor={cursor} onScrub={onScrub} />
+                )}
+              />
             </>
           )}
 
@@ -168,6 +253,40 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
     </div>
   );
 }
+
+/** A chart card whose subtitle turns into a live read-out while you drag across the chart. */
+function ChartCard({ title, summary, readout, chart, footer }: {
+  title: string;
+  summary: string;
+  readout: (x: number) => string;
+  chart: (cursor: number | null, onScrub: (x: number | null) => void) => ReactNode;
+  footer?: ReactNode;
+}) {
+  const [cursor, setCursor] = useState<number | null>(null);
+  const last = useRef<number | null>(null);
+  const onScrub = (x: number | null) => {
+    if (x !== null && x !== last.current && last.current !== null) haptic();
+    last.current = x;
+    setCursor(x);
+  };
+  return (
+    <section className="card">
+      <div className="card__head">
+        <h3>{title}</h3>
+        <span className={cursor != null ? 'is-live' : ''}>{cursor != null ? readout(cursor) : summary}</span>
+      </div>
+      {chart(cursor, onScrub)}
+      {footer}
+    </section>
+  );
+}
+
+const timeAt = (x: number) => {
+  const total = Math.round(x * 60) % (24 * 60);
+  const h = Math.floor(total / 60), m = total % 60;
+  const hh = h % 12 === 0 ? 12 : h % 12;
+  return `${hh}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'AM' : 'PM'}`;
+};
 
 /* ------------------------------------------------------------------ */
 
@@ -204,14 +323,12 @@ function buildDay(f: Forecast, s: Settings, i: number) {
     bars = pick(snow ? H.snowfall : H.precipitation).flatMap((p) => [0.25, 0.5, 0.75, 1].map((q) => ({ x: p.x - 1 + q, y: p.y / 4 })))
       .filter((p) => p.x > 0);
   }
-  const chance = pick(H.precipitation_probability);
   const depth = pick(H.snow_depth).map((p) => ({ x: p.x, y: p.y * 100 })); // m → cm
   const depthPeak = Math.max(0, ...depth.map((p) => p.y));
-  const maxDepth = Math.max(1, depthPeak);
 
   const hours = idx.map((k) => {
     const hourAmount = snow ? H.snowfall?.[k] ?? 0 : H.precipitation?.[k] ?? 0;
-    return { t: H.time[k], label: hourLabel(H.time[k]).replace(' ', ''), amount: hourAmount, chance: H.precipitation_probability[k] ?? 0, past: isToday && k < nowIdx };
+    return { t: H.time[k], label: hourLabel(H.time[k]).replace(' ', ''), amount: hourAmount, chance: H.precipitation_probability[k] ?? 0, depth: (H.snow_depth?.[k] ?? 0) * 100, past: isToday && k < nowIdx };
   });
   const amountScale = Math.max(snow ? 0.5 : 1, ...hours.map((h) => h.amount));
 
@@ -224,7 +341,7 @@ function buildDay(f: Forecast, s: Settings, i: number) {
   const W = (k: number) => wind(k, s);
   const windPts = pick(H.wind_speed_10m).map((p) => ({ x: p.x, y: W(p.y) }));
   const gustPts = pick(H.wind_gusts_10m).map((p) => ({ x: p.x, y: W(p.y) }));
-  const dirs = pick(H.wind_direction_10m).filter((p) => Math.round(p.x) % 3 === 0 && p.x < 24);
+  const dirsAll = pick(H.wind_direction_10m);
   const windMax = f.daily.wind_speed_10m_max?.[i] ?? Math.max(0, ...(H.wind_speed_10m ? idx.map((k) => H.wind_speed_10m![k]) : [0]));
   const gustMax = f.daily.wind_gusts_10m_max?.[i] ?? Math.max(0, ...(H.wind_gusts_10m ? idx.map((k) => H.wind_gusts_10m![k]) : [0]));
   const domDir = f.daily.wind_direction_10m_dominant?.[i];
@@ -263,10 +380,10 @@ function buildDay(f: Forecast, s: Settings, i: number) {
     detail, nowX,
     temp: tempPts, feels: feelsPts,
     snow, bars,
-    precipLine: snow ? depth : chance,
-    precipLineMax: snow ? maxDepth * 1.2 : 100,
     precipSummary, hours, amountScale,
-    wind: windPts, gusts: gustPts, dirs, windSummary,
+    wind: windPts, gusts: gustPts, dirsAll, windSummary,
+    feelsHi: feelsPts.length ? Math.round(Math.max(...feelsPts.map((p) => p.y))) : hi,
+    feelsLo: feelsPts.length ? Math.round(Math.min(...feelsPts.map((p) => p.y))) : lo,
     tiles
   };
 }

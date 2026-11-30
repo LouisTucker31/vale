@@ -270,10 +270,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 /* ---------- Day detail sheet ---------- */
 .daysheet-root { position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100vh); z-index: 25; pointer-events: none; }
 .daysheet-root.is-open { pointer-events: auto; }
-.daysheet-scrim { position: absolute; inset: 0; background: rgba(4, 6, 14, 0.55); opacity: 0; transition: opacity 0.38s ease; }
+.daysheet-scrim { position: absolute; inset: 0; background: rgba(4, 6, 14, 0.45); opacity: 0; transition: opacity 0.38s ease; }
 .daysheet-root.is-open .daysheet-scrim { opacity: 1; }
 .daysheet {
-  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--safe-t) + 12px);
+  position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--safe-t) + 64px); /* gap shows the app behind: tap it to close */
+  will-change: transform;
   display: flex; flex-direction: column; overflow: hidden;
   background: linear-gradient(180deg, #232944 0%, #1a1e31 30%, #12151f 100%);
   border-top-left-radius: 30px; border-top-right-radius: 30px; border: 1px solid var(--line); border-bottom: 0;
@@ -281,7 +282,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
   transform: translateY(102%); transition: transform 0.42s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 .daysheet-root.is-open .daysheet { transform: translateY(0); }
-.daysheet__top { flex: none; padding: 8px 16px 0; touch-action: none; border-bottom: 1px solid var(--line); }
+.daysheet__top { flex: none; padding: 8px 16px 0; border-bottom: 1px solid var(--line); cursor: grab; }
+.daysheet__title { margin: 2px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--serif); font-weight: 500; font-size: 28px; }
 .daysheet__grab { display: block; width: 38px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.28); margin: 0 auto 6px; }
 .daysheet__head { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
 .daysheet__head h2 { margin: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--serif); font-weight: 500; font-size: 28px; }
@@ -308,7 +310,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .card__head h3 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 26px; }
 .card__head span { font-size: 14px; color: var(--ink-2); }
 
-.chart { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--sans); }
+.chart { display: block; width: 100%; height: auto; overflow: visible; font-family: var(--sans); touch-action: pan-y; cursor: crosshair; -webkit-user-select: none; user-select: none; }
 .chart__grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
 .chart__vgrid { stroke: rgba(255, 255, 255, 0.1); stroke-dasharray: 2 4; }
 .chart__base { stroke: rgba(255, 255, 255, 0.2); }
@@ -355,3 +357,12 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .daysheet .details { margin-top: 4px; }
 .daysheet .foot { margin-top: 6px; }
 .daysum__temp .deg { font-family: var(--sans); font-weight: 200; font-size: 0.5em; vertical-align: 0.75em; margin-left: 2px; }
+.chart__cursor { stroke: #fff; stroke-width: 1.5; opacity: 0.85; }
+.chart__line--warm { stroke: #f6d2b2; stroke-width: 2.6; }
+.chart__line--mint { stroke: #a9e4d6; stroke-width: 2.6; }
+.chart__line--past { stroke: rgba(150, 156, 180, 0.9); }
+.card__head span { transition: color 0.15s; font-variant-numeric: tabular-nums; }
+.card__head span.is-live { color: #fff; font-weight: 500; }
+.card__note { margin: 6px 4px 0; font-size: 12px; color: var(--ink-3); }
+.seg--wide { display: flex; margin-top: 10px; }
+.seg--wide button { flex: 1; padding: 8px 10px; }

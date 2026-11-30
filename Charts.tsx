@@ -1,15 +1,21 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 
-/** Small dependency-free SVG charts drawn on a 0–24h axis, styled to match Vale. */
+/**
+ * Simple dependency-free SVG charts on a 0–24h axis, styled to match Vale.
+ * Drag across any chart to scrub: the parent receives the hour under your finger.
+ */
 
 const W = 360;
-const PAD = { l: 4, r: 40, t: 12, b: 22 };
+const PAD = { l: 2, r: 34, t: 10, b: 20 };
 
 export interface Pt { x: number; y: number } // x = hour of day (0–24)
 
 export const hourOf = (iso: string) => Number(iso.slice(11, 13)) + Number(iso.slice(14, 16)) / 60;
 
-function niceTicks(min: number, max: number, count = 4) {
+export const nearest = (pts: Pt[], x: number) =>
+  pts.reduce<Pt | null>((best, p) => (!best || Math.abs(p.x - x) < Math.abs(best.x - x) ? p : best), null);
+
+function niceTicks(min: number, max: number, count = 3) {
   const span = Math.max(max - min, 1e-6);
   const raw = span / count;
   const mag = 10 ** Math.floor(Math.log10(raw));
@@ -21,42 +27,59 @@ function niceTicks(min: number, max: number, count = 4) {
   return { lo, hi, ticks };
 }
 
-interface FrameProps {
+export interface ScrubProps {
+  cursor: number | null;
+  onScrub: (x: number | null) => void;
+}
+
+interface FrameProps extends ScrubProps {
   height: number;
   min: number;
   max: number;
   fmt: (v: number) => string;
   nowX?: number | null;
-  tickCount?: number;
-  children: (sx: (x: number) => number, sy: (y: number) => number, ids: { id: string }) => ReactNode;
+  snap: number; // hours, e.g. 1 or 0.25
+  children: (sx: (x: number) => number, sy: (y: number) => number, id: string) => ReactNode;
 }
 
-function Frame({ height, min, max, fmt, nowX, tickCount = 4, children }: FrameProps) {
+function Frame({ height, min, max, fmt, nowX, snap, cursor, onScrub, children }: FrameProps) {
   const id = useId().replace(/:/g, '');
-  const { lo, hi, ticks } = niceTicks(min, max, tickCount);
+  const ref = useRef<SVGSVGElement>(null);
+  const active = useRef(false);
+  const { lo, hi, ticks } = niceTicks(min, max);
   const x0 = PAD.l, x1 = W - PAD.r, y0 = PAD.t, y1 = height - PAD.b;
   const sx = (x: number) => x0 + (x / 24) * (x1 - x0);
   const sy = (y: number) => y1 - ((y - lo) / (hi - lo || 1)) * (y1 - y0);
+
+  const hourAt = (clientX: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    const px = ((clientX - r.left) / r.width) * W;
+    const h = Math.min(24, Math.max(0, ((px - x0) / (x1 - x0)) * 24));
+    return Math.round(h / snap) * snap;
+  };
+  const down = (e: React.PointerEvent) => { active.current = true; onScrub(hourAt(e.clientX)); };
+  const move = (e: React.PointerEvent) => { if (active.current) onScrub(hourAt(e.clientX)); };
+  const up = () => { active.current = false; onScrub(null); };
+
   return (
-    <svg className="chart" viewBox={`0 0 ${W} ${height}`} role="img">
+    <svg ref={ref} className="chart" viewBox={`0 0 ${W} ${height}`} role="img"
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={x0} x2={x1} y1={sy(t)} y2={sy(t)} className="chart__grid" />
           <text x={x1 + 6} y={sy(t) + 3.5} className="chart__ylab">{fmt(t)}</text>
         </g>
       ))}
-      {[6, 12, 18].map((h) => <line key={h} x1={sx(h)} x2={sx(h)} y1={y0} y2={y1} className="chart__vgrid" />)}
       {[0, 6, 12, 18].map((h) => (
-        <text key={h} x={sx(h) + 2} y={height - 6} className="chart__xlab">{String(h).padStart(2, '0')}</text>
+        <text key={h} x={sx(h) + 1} y={height - 5} className="chart__xlab">{String(h).padStart(2, '0')}</text>
       ))}
-      {children(sx, sy, { id })}
-      {nowX != null && (
-        <g>
-          <rect x={x0} y={y0} width={Math.max(0, sx(nowX) - x0)} height={y1 - y0} className="chart__past" />
-          <line x1={sx(nowX)} x2={sx(nowX)} y1={y0 - 4} y2={y1} className="chart__now" />
-        </g>
+      {children(sx, sy, id)}
+      {nowX != null && cursor == null && (
+        <line x1={sx(nowX)} x2={sx(nowX)} y1={y0} y2={y1} className="chart__now" />
       )}
-      <line x1={x0} x2={x1} y1={y1} y2={y1} className="chart__base" />
+      {cursor != null && <line x1={sx(cursor)} x2={sx(cursor)} y1={y0 - 6} y2={y1} className="chart__cursor" />}
+      {/* invisible hit area so drags anywhere on the chart scrub */}
+      <rect x={x0} y={0} width={x1 - x0} height={height} fill="transparent" />
     </svg>
   );
 }
@@ -64,34 +87,50 @@ function Frame({ height, min, max, fmt, nowX, tickCount = 4, children }: FramePr
 const path = (pts: Pt[], sx: (x: number) => number, sy: (y: number) => number) =>
   pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join('');
 
-/* ---------------- Temperature ---------------- */
-export function TempChart({ actual, feels, nowX, unit }: { actual: Pt[]; feels?: Pt[]; nowX?: number | null; unit: string }) {
-  if (!actual.length) return null;
-  const all = [...actual, ...(feels ?? [])].map((p) => p.y);
-  const min = Math.min(...all) - 1, max = Math.max(...all) + 1;
-  const hiP = actual.reduce((a, b) => (b.y > a.y ? b : a));
-  const loP = actual.reduce((a, b) => (b.y < a.y ? b : a));
+/* ---------------- Line (temperature, wind) ---------------- */
+interface LineProps extends ScrubProps {
+  pts: Pt[];
+  nowX?: number | null;
+  fmt: (v: number) => string;
+  tone: 'warm' | 'mint';
+  floor?: number;        // force the axis to include this value (e.g. 0 for wind)
+  markHiLo?: boolean;
+}
+export function LineChart({ pts, nowX, fmt, tone, floor, markHiLo, cursor, onScrub }: LineProps) {
+  if (!pts.length) return null;
+  const ys = pts.map((p) => p.y);
+  const min = Math.min(...ys, floor ?? Infinity) - (floor != null ? 0 : 1);
+  const max = Math.max(...ys) + 1;
+  const hiP = pts.reduce((a, b) => (b.y > a.y ? b : a));
+  const loP = pts.reduce((a, b) => (b.y < a.y ? b : a));
+  const at = cursor != null ? nearest(pts, cursor) : null;
   return (
-    <Frame height={190} min={min} max={max} fmt={(v) => `${Math.round(v)}°`} nowX={nowX}>
-      {(sx, sy, { id }) => {
-        const line = path(actual, sx, sy);
-        const base = 190 - PAD.b;
-        const area = `${line}L${sx(actual[actual.length - 1].x)},${base}L${sx(actual[0].x)},${base}Z`;
+    <Frame height={170} min={min} max={max} fmt={fmt} nowX={nowX} snap={1} cursor={cursor} onScrub={onScrub}>
+      {(sx, sy, id) => {
+        const line = path(pts, sx, sy);
+        const base = 170 - PAD.b;
+        const past = nowX != null ? sx(nowX) : null;
         return (
           <>
             <defs>
-              <linearGradient id={`${id}t`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#f3c9a6" stopOpacity=".45" />
-                <stop offset="1" stopColor="#7d8cc4" stopOpacity=".04" />
+              <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={tone === 'warm' ? '#f3c9a6' : '#a9e4d6'} stopOpacity=".38" />
+                <stop offset="1" stopColor={tone === 'warm' ? '#7d8cc4' : '#a9e4d6'} stopOpacity="0" />
               </linearGradient>
+              {past != null && (
+                <clipPath id={`${id}p`}><rect x="0" y="0" width={past} height="999" /></clipPath>
+              )}
             </defs>
-            <path d={area} fill={`url(#${id}t)`} />
-            {feels && feels.length > 0 && <path d={path(feels, sx, sy)} className="chart__line chart__line--dash" />}
-            <path d={line} className="chart__line chart__line--temp" />
-            <circle cx={sx(hiP.x)} cy={sy(hiP.y)} r="3.5" className="chart__dot" />
-            <text x={sx(hiP.x)} y={sy(hiP.y) - 9} className="chart__mark">H {Math.round(hiP.y)}{unit}</text>
-            <circle cx={sx(loP.x)} cy={sy(loP.y)} r="3.5" className="chart__dot" />
-            <text x={sx(loP.x)} y={sy(loP.y) + 17} className="chart__mark">L {Math.round(loP.y)}{unit}</text>
+            <path d={`${line}L${sx(pts[pts.length - 1].x)},${base}L${sx(pts[0].x)},${base}Z`} fill={`url(#${id}a)`} />
+            <path d={line} className={`chart__line chart__line--${tone}`} />
+            {past != null && <path d={line} className="chart__line chart__line--past" clipPath={`url(#${id}p)`} />}
+            {markHiLo && cursor == null && (
+              <>
+                <text x={sx(hiP.x)} y={sy(hiP.y) - 8} className="chart__mark">H</text>
+                <text x={sx(loP.x)} y={sy(loP.y) + 16} className="chart__mark">L</text>
+              </>
+            )}
+            {at && <circle cx={sx(at.x)} cy={sy(at.y)} r="5" className="chart__dot" />}
           </>
         );
       }}
@@ -99,84 +138,36 @@ export function TempChart({ actual, feels, nowX, unit }: { actual: Pt[]; feels?:
   );
 }
 
-/* ---------------- Rain / snow ---------------- */
-interface PrecipProps {
-  bars: Pt[];          // 15-min amounts (x = end of interval)
-  line?: Pt[];         // rain: chance % (0–100) · snow: depth (cm)
-  lineMax?: number;    // scale for the line (100 for %)
-  unit: string;        // 'mm' | 'cm'
+/* ---------------- Bars (rain / snow per 15 min) ---------------- */
+interface BarProps extends ScrubProps {
+  bars: Pt[]; // x = end of the 15-minute interval
   nowX?: number | null;
   snow?: boolean;
 }
-export function PrecipChart({ bars, line, lineMax = 100, unit, nowX, snow }: PrecipProps) {
+export function BarChart({ bars, nowX, snow, cursor, onScrub }: BarProps) {
   const peak = Math.max(0, ...bars.map((b) => b.y));
-  const max = Math.max(peak * 1.15, snow ? 0.5 : 0.5);
+  const max = Math.max(peak * 1.15, 0.5);
+  const at = cursor != null ? nearest(bars, cursor) : null;
   return (
-    <Frame height={170} min={0} max={max} fmt={(v) => (v === 0 ? '0' : `${+v.toFixed(2)}`)} nowX={nowX} tickCount={3}>
-      {(sx, sy, { id }) => {
+    <Frame height={150} min={0} max={max} fmt={(v) => (v === 0 ? '0' : `${+v.toFixed(2)}`)} nowX={nowX} snap={0.25} cursor={cursor} onScrub={onScrub}>
+      {(sx, sy, id) => {
         const bw = Math.max(1, sx(0.25) - sx(0) - 1.2);
-        const top = sy(max);
         const bottom = sy(0);
-        const ly = (v: number) => bottom - (Math.min(v, lineMax) / (lineMax || 1)) * (bottom - top);
-        const linePts = line?.map((p) => `${sx(p.x).toFixed(1)},${ly(p.y).toFixed(1)}`) ?? [];
         return (
           <>
             <defs>
-              <linearGradient id={`${id}p`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={snow ? '#ffffff' : '#8ec5ff'} />
-                <stop offset="1" stopColor={snow ? '#b9c6e0' : '#4f86d9'} />
+              <linearGradient id={`${id}b`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor={snow ? '#ffffff' : '#9fd0ff'} />
+                <stop offset="1" stopColor={snow ? '#b9c6e0' : '#5a8fe0'} />
               </linearGradient>
             </defs>
             {bars.map((b, i) => b.y > 0 && (
-              <rect key={i} x={sx(b.x - 0.25) + 0.6} y={sy(b.y)} width={bw} height={Math.max(1, bottom - sy(b.y))} rx="1" fill={`url(#${id}p)`} />
+              <rect key={i} x={sx(b.x - 0.25) + 0.6} y={sy(b.y)} width={bw} height={Math.max(1, bottom - sy(b.y))} rx="1"
+                fill={`url(#${id}b)`} opacity={at ? (at === b ? 1 : 0.45) : nowX != null && b.x <= nowX ? 0.45 : 1} />
             ))}
-            {linePts.length > 1 && (
-              <polyline points={linePts.join(' ')} className={`chart__line ${snow ? 'chart__line--depth' : 'chart__line--chance'}`} />
-            )}
-            {snow && line && line.length > 0 && (() => {
-              const peakPt = line.reduce((a, b) => (b.y > a.y ? b : a));
-              return peakPt.y > 0 ? (
-                <text x={Math.min(sx(peakPt.x), sx(22))} y={ly(peakPt.y) - 7} className="chart__mark">{Math.round(peakPt.y)} cm deep</text>
-              ) : null;
-            })()}
             {peak === 0 && (
-              <text x={(sx(0) + sx(24)) / 2} y={(top + bottom) / 2 + 4} className="chart__empty">
-                No {snow ? 'snow' : 'rain'} expected · {unit}
-              </text>
+              <text x={(sx(0) + sx(24)) / 2} y={(sy(max) + bottom) / 2 + 4} className="chart__empty">No {snow ? 'snow' : 'rain'} expected</text>
             )}
-          </>
-        );
-      }}
-    </Frame>
-  );
-}
-
-/* ---------------- Wind ---------------- */
-export function WindChart({ speed, gusts, dirs, nowX, unit }: { speed: Pt[]; gusts: Pt[]; dirs: Pt[]; nowX?: number | null; unit: string }) {
-  if (!speed.length) return null;
-  const max = Math.max(5, ...gusts.map((g) => g.y), ...speed.map((s) => s.y)) * 1.1;
-  return (
-    <Frame height={190} min={0} max={max} fmt={(v) => `${Math.round(v)}`} nowX={nowX} tickCount={4}>
-      {(sx, sy, { id }) => {
-        const line = path(speed, sx, sy);
-        const area = `${line}L${sx(speed[speed.length - 1].x)},${sy(0)}L${sx(speed[0].x)},${sy(0)}Z`;
-        return (
-          <>
-            <defs>
-              <linearGradient id={`${id}w`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#a9e4d6" stopOpacity=".42" />
-                <stop offset="1" stopColor="#a9e4d6" stopOpacity=".02" />
-              </linearGradient>
-            </defs>
-            <path d={area} fill={`url(#${id}w)`} />
-            <path d={path(gusts, sx, sy)} className="chart__line chart__line--gust" />
-            <path d={line} className="chart__line chart__line--wind" />
-            {dirs.map((d) => (
-              <g key={d.x} transform={`translate(${sx(d.x)} ${PAD.t + 2}) rotate(${d.y + 180})`}>
-                <path d="M0,-5 L3.5,4 L0,2 L-3.5,4 Z" className="chart__arrow" />
-              </g>
-            ))}
-            <text x={sx(24) + 6} y={sy(0) + 14} className="chart__ylab">{unit}</text>
           </>
         );
       }}
