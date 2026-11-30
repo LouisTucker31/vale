@@ -38,3 +38,18 @@ export const ago = (ts: number) => {
   const days = Math.round(hrs / 24);
   return `${days} day${days > 1 ? 's' : ''} ago`;
 };
+
+export const durationLabel = (sec: number) => {
+  const m = Math.round(sec / 60);
+  const h = Math.floor(m / 60);
+  return h ? `${h} hr ${m % 60} min` : `${m} min`;
+};
+export const visibility = (metres: number, s: Settings) =>
+  s.wind === 'mph' ? { value: metres / 1609.34, unit: 'mi' } : { value: metres / 1000, unit: 'km' };
+export const visibilityLabel = (metres: number) =>
+  metres >= 20000 ? 'Excellent' : metres >= 10000 ? 'Very good' : metres >= 4000 ? 'Good' : metres >= 1000 ? 'Moderate' : 'Poor · fog';
+export const fullDayLabel = (isoDate: string) => {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+};
+export const amount = (n: number) => (n <= 0 ? '0' : n < 10 ? n.toFixed(1) : String(Math.round(n)));

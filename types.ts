@@ -28,6 +28,22 @@ export interface Forecast {
     weather_code: number[];
     precipitation_probability: number[];
     is_day: number[];
+    // detail fields (optional: forecasts cached by older versions won't have them)
+    apparent_temperature?: number[];
+    precipitation?: number[];
+    snowfall?: number[];      // cm
+    snow_depth?: number[];    // m
+    wind_speed_10m?: number[];
+    wind_gusts_10m?: number[];
+    wind_direction_10m?: number[];
+    visibility?: number[];    // m
+    relative_humidity_2m?: number[];
+    pressure_msl?: number[];
+  };
+  minutely_15?: {
+    time: string[];
+    precipitation: number[]; // mm per 15 min
+    snowfall: number[];      // cm per 15 min
   };
   daily: {
     time: string[];
@@ -38,6 +54,13 @@ export interface Forecast {
     sunrise: string[];
     sunset: string[];
     uv_index_max: number[];
+    precipitation_sum?: number[];
+    snowfall_sum?: number[];
+    sunshine_duration?: number[]; // s
+    daylight_duration?: number[]; // s
+    wind_speed_10m_max?: number[];
+    wind_gusts_10m_max?: number[];
+    wind_direction_10m_dominant?: number[];
   };
 }
 

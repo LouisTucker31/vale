@@ -8,10 +8,12 @@ interface Props {
   backLabel?: string;
   children: ReactNode;
   footer?: ReactNode; // pinned to the bottom of the page
+  side?: 'left' | 'right'; // which edge it slides in from
 }
 
 /** Full-screen pushed page (iOS navigation style). Back button or swipe right to return. */
-export function Page({ open, onClose, title, backLabel = 'Back', children, footer }: Props) {
+export function Page({ open, onClose, title, backLabel = 'Back', children, footer, side = 'right' }: Props) {
+  const dir = side === 'left' ? -1 : 1;
   const [mounted, setMounted] = useState(open);
   const [shown, setShown] = useState(false);
   const [dragX, setDragX] = useState(0);
@@ -41,18 +43,18 @@ export function Page({ open, onClose, title, backLabel = 'Back', children, foote
     const dx = t.clientX - s.x;
     const dy = t.clientY - s.y;
     if (!s.axis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) s.axis = Math.abs(dx) > Math.abs(dy) * 1.3 ? 'x' : 'y';
-    if (s.axis === 'x') setDragX(Math.max(0, dx));
+    if (s.axis === 'x') setDragX(dir > 0 ? Math.max(0, dx) : Math.min(0, dx));
   };
   const onTouchEnd = () => {
-    const close = dragX > 90;
+    const close = Math.abs(dragX) > 90;
     start.current = null;
     setDragX(0);
     if (close) onClose();
   };
 
   return (
-    <div className={`page-root ${shown ? 'is-open' : ''}`}>
-      <div className="page-scrim" style={dragX ? { opacity: Math.max(0, 1 - dragX / 300), transition: 'none' } : undefined} />
+    <div className={`page-root page-root--${side} ${shown ? 'is-open' : ''}`}>
+      <div className="page-scrim" style={dragX ? { opacity: Math.max(0, 1 - Math.abs(dragX) / 300), transition: 'none' } : undefined} />
       <section
         className="page"
         role="dialog"
@@ -65,7 +67,11 @@ export function Page({ open, onClose, title, backLabel = 'Back', children, foote
         onTouchCancel={onTouchEnd}
       >
         <header className="page__bar">
-          <button className="page__back" onClick={onClose}><ChevronLeft />{backLabel}</button>
+          {side === 'left' ? (
+            <button className="page__back page__back--right" onClick={onClose}>{backLabel}<span className="flip"><ChevronLeft /></span></button>
+          ) : (
+            <button className="page__back" onClick={onClose}><ChevronLeft />{backLabel}</button>
+          )}
         </header>
         <div className="page__scroll">
           <h1 className="page__title">{title}</h1>

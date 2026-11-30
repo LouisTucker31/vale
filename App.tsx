@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Sky } from './Sky';
 import { MenuIcon, PinIcon, SearchIcon } from './Icons';
-import { DailyList, Details, HourlyStrip } from './ForecastSections';
+import { DailyList, HourlyStrip } from './ForecastSections';
+import { DaySheet } from './DaySheet';
 import { SearchPage } from './SearchPage';
 import { SettingsPage } from './SettingsPage';
 import { StatusScreen } from './StatusScreen';
@@ -25,6 +26,9 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() => store.getSettings());
   const [searchOpen, setSearchOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [dayOpen, setDayOpen] = useState(false);
+  const [day, setDay] = useState(0);
+  const openDay = (i: number) => { haptic(); setDay(i); setDayOpen(true); };
   const [locating, setLocating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const { data, fetchedAt, loading, error, refresh } = useWeather(place, online);
@@ -195,9 +199,8 @@ export default function App() {
           )}
         </section>
 
-        <HourlyStrip f={data} s={settings} />
-        <DailyList f={data} s={settings} />
-        <Details f={data} s={settings} />
+        <HourlyStrip f={data} s={settings} onOpen={() => openDay(0)} />
+        <DailyList f={data} s={settings} onSelect={openDay} />
 
         <footer className="foot">
           {fetchedAt && <>Updated {ago(fetchedAt)} · </>}
@@ -229,6 +232,8 @@ export default function App() {
         canShare={canShare}
         fetchedAt={fetchedAt}
       />
+
+      <DaySheet open={dayOpen} day={day} onDay={setDay} onClose={() => setDayOpen(false)} f={data} s={settings} />
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </div>

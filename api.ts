@@ -13,8 +13,17 @@ export async function fetchForecast(lat: number, lon: number, signal?: AbortSign
       'temperature_2m', 'apparent_temperature', 'relative_humidity_2m', 'is_day', 'weather_code',
       'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m', 'precipitation', 'pressure_msl'
     ].join(','),
-    hourly: 'temperature_2m,weather_code,precipitation_probability,is_day',
-    daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max',
+    hourly: [
+      'temperature_2m', 'weather_code', 'precipitation_probability', 'is_day', 'apparent_temperature',
+      'precipitation', 'snowfall', 'snow_depth', 'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m',
+      'visibility', 'relative_humidity_2m', 'pressure_msl'
+    ].join(','),
+    minutely_15: 'precipitation,snowfall',
+    daily: [
+      'weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_probability_max', 'sunrise', 'sunset',
+      'uv_index_max', 'precipitation_sum', 'snowfall_sum', 'sunshine_duration', 'daylight_duration',
+      'wind_speed_10m_max', 'wind_gusts_10m_max', 'wind_direction_10m_dominant'
+    ].join(','),
     timezone: 'auto',
     forecast_days: '10',
     wind_speed_unit: 'kmh'

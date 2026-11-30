@@ -37,6 +37,8 @@ export function SettingsPage(p: Props) {
       open={p.open}
       onClose={p.onClose}
       title="Vale"
+      side="left"
+      backLabel="Close"
       footer={
         <p className="credits">
           {p.fetchedAt && <>Forecast updated {ago(p.fetchedAt)}.<br /></>}

@@ -1,6 +1,6 @@
 import { WeatherIcon } from './WeatherIcon';
 import { codeIcon } from './weatherCodes';
-import { clockLabel, compass, dayLabel, hourLabel, temp, uvLabel, wind, windUnit } from './format';
+import { dayLabel, hourLabel, temp } from './format';
 import type { Forecast, Settings } from './types';
 
 export function currentHourIndex(f: Forecast) {
@@ -9,7 +9,7 @@ export function currentHourIndex(f: Forecast) {
   return i < 0 ? 0 : i;
 }
 
-export function HourlyStrip({ f, s }: { f: Forecast; s: Settings }) {
+export function HourlyStrip({ f, s, onOpen }: { f: Forecast; s: Settings; onOpen: () => void }) {
   const start = currentHourIndex(f);
   const hours = f.hourly.time.slice(start, start + 25).map((t, k) => {
     const i = start + k;
@@ -24,7 +24,7 @@ export function HourlyStrip({ f, s }: { f: Forecast; s: Settings }) {
   });
 
   return (
-    <section className="glass hourly" aria-label="Hourly forecast">
+    <section className="glass hourly" aria-label="Hourly forecast — tap for today's detail" role="button" tabIndex={0} onClick={onOpen}>
       <div className="hourly__track">
         {hours.map((h, k) => (
           <div key={h.key} className={`hour ${k === 0 ? 'hour--now' : ''}`}>
@@ -39,11 +39,12 @@ export function HourlyStrip({ f, s }: { f: Forecast; s: Settings }) {
   );
 }
 
-export function DailyList({ f, s }: { f: Forecast; s: Settings }) {
+export function DailyList({ f, s, onSelect }: { f: Forecast; s: Settings; onSelect: (i: number) => void }) {
+  const days = f.daily.time.slice(0, 7);
   return (
-    <section className="daily" aria-label="10-day forecast">
-      {f.daily.time.map((d, i) => (
-        <div key={d} className="day">
+    <section className="daily" aria-label="7-day forecast">
+      {days.map((d, i) => (
+        <button key={d} className="day" onClick={() => onSelect(i)} aria-label={`${dayLabel(d, i)} details`}>
           <span className="day__name">{dayLabel(d, i)}</span>
           <span className="day__icon">
             <WeatherIcon kind={codeIcon(f.daily.weather_code[i], true)} size={34} />
@@ -51,31 +52,8 @@ export function DailyList({ f, s }: { f: Forecast; s: Settings }) {
           </span>
           <span className="day__hi">{temp(f.daily.temperature_2m_max[i], s)}°</span>
           <span className="day__lo">{temp(f.daily.temperature_2m_min[i], s)}°</span>
-        </div>
-      ))}
-    </section>
-  );
-}
-
-export function Details({ f, s }: { f: Forecast; s: Settings }) {
-  const c = f.current;
-  const uv = f.daily.uv_index_max[0] ?? 0;
-  const items = [
-    { label: 'Wind', value: `${wind(c.wind_speed_10m, s)}`, unit: windUnit(s), sub: `${compass(c.wind_direction_10m)} · gusts ${wind(c.wind_gusts_10m, s)}` },
-    { label: 'Humidity', value: `${Math.round(c.relative_humidity_2m)}`, unit: '%', sub: c.relative_humidity_2m > 80 ? 'Damp air' : c.relative_humidity_2m < 35 ? 'Dry air' : 'Comfortable' },
-    { label: 'UV index', value: `${Math.round(uv)}`, unit: '', sub: `${uvLabel(uv)} today` },
-    { label: 'Rain chance', value: `${f.daily.precipitation_probability_max[0] ?? 0}`, unit: '%', sub: `${c.precipitation.toFixed(1)} mm now` },
-    { label: 'Sunrise', value: clockLabel(f.daily.sunrise[0]), unit: '', sub: `Sunset ${clockLabel(f.daily.sunset[0])}` },
-    { label: 'Pressure', value: `${Math.round(c.pressure_msl)}`, unit: 'hPa', sub: c.pressure_msl >= 1020 ? 'High' : c.pressure_msl <= 1000 ? 'Low' : 'Normal' }
-  ];
-  return (
-    <section className="details" aria-label="Current conditions">
-      {items.map((it) => (
-        <div key={it.label} className="glass tile">
-          <span className="tile__label">{it.label}</span>
-          <span className="tile__value">{it.value}<small>{it.unit}</small></span>
-          <span className="tile__sub">{it.sub}</span>
-        </div>
+          <span className="day__chev" aria-hidden="true">›</span>
+        </button>
       ))}
     </section>
   );
