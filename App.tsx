@@ -8,6 +8,7 @@ import { SettingsPage } from './SettingsPage';
 import { StatusScreen } from './StatusScreen';
 import { useOnline } from './useOnline';
 import { useWeather } from './useWeather';
+import { usePullToRefresh } from './usePullToRefresh';
 import { getDevicePosition, reverseGeocode } from './api';
 import { store } from './storage';
 import { codeInfo } from './weatherCodes';
@@ -17,7 +18,6 @@ import { onSwMessage } from './sw';
 import type { Place, Settings } from './types';
 
 const FALLBACK: Place = { id: '2643743', name: 'London', region: 'United Kingdom', lat: 51.5085, lon: -0.1257 };
-const PULL_TRIGGER = 72;
 
 export default function App() {
   const online = useOnline();
@@ -96,42 +96,25 @@ export default function App() {
     } catch { /* cancelled */ }
   };
 
-  // ---- pull to refresh + swipe between saved places ----
-  const scroller = useRef<HTMLElement>(null);
-  const touch = useRef<{ x: number; y: number; pulling: boolean; axis: 'x' | 'y' | null } | null>(null);
-  const [pull, setPull] = useState(0);
+  // ---- pull to refresh (native-feeling, no re-render per frame) ----
+  const doRefresh = useCallback(async () => {
+    if (!navigator.onLine) { showToast("You're offline — showing saved forecast"); return; }
+    await refresh();
+  }, [refresh, showToast]);
+  const { scrollRef: scroller, contentRef, indicatorRef } = usePullToRefresh(doRefresh, [!!data]);
   const [scrolled, setScrolled] = useState(false);   // dims the sky
 
+  // ---- horizontal swipe on the temperature cycles through saved places ----
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    touch.current = { x: t.clientX, y: t.clientY, pulling: (scroller.current?.scrollTop ?? 0) <= 0, axis: null };
-  };
-  const onTouchMove = (e: React.TouchEvent) => {
-    const s = touch.current;
-    if (!s) return;
-    const t = e.touches[0];
-    const dx = t.clientX - s.x;
-    const dy = t.clientY - s.y;
-    if (!s.axis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) s.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
-    if (s.axis === 'y' && s.pulling && dy > 0) {
-      const p = Math.min(120, dy * 0.5);
-      if (p >= PULL_TRIGGER && pull < PULL_TRIGGER) haptic();
-      setPull(p);
-    }
+    swipe.current = (e.target as HTMLElement).closest('.hero') ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
   };
   const onTouchEnd = (e: React.TouchEvent) => {
-    const s = touch.current;
-    touch.current = null;
+    const s = swipe.current;
+    swipe.current = null;
     if (!s) return;
-    if (pull >= PULL_TRIGGER) {
-      if (online) refresh();
-      else showToast("You're offline — showing saved forecast");
-    }
-    setPull(0);
-    // horizontal swipe on the hero cycles through saved places
-    const dx = e.changedTouches[0].clientX - s.x;
-    const inHero = (e.target as HTMLElement).closest('.hero');
-    if (s.axis === 'x' && inHero && Math.abs(dx) > 60 && saved.length > 1) {
+    const dx = e.changedTouches[0].clientX - s.x, dy = e.changedTouches[0].clientY - s.y;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && saved.length > 1) {
       const idx = place ? saved.findIndex((p) => p.id === place.id) : -1;
       const next = dx < 0 ? (idx + 1) % saved.length : (idx - 1 + saved.length) % saved.length;
       choose(saved[next]);
@@ -163,13 +146,11 @@ export default function App() {
           setScrolled(y > 140);
         }}
         onTouchStart={onTouchStart}
-        onTouchMove={onTouchMove}
         onTouchEnd={onTouchEnd}
       >
-        <div className="ptr" style={{ height: pull, opacity: pull / PULL_TRIGGER }}>
-          <span className={`spinner spinner--sm ${pull >= PULL_TRIGGER ? 'is-ready' : ''}`} style={{ transform: `rotate(${pull * 4}deg)` }} />
-        </div>
-        {loading && pull === 0 && <div className="loading-bar" />}
+        <div className="ptr" ref={indicatorRef} aria-hidden="true"><span className="spinner spinner--sm" /></div>
+        {loading && <div className="loading-bar" />}
+        <div className="scroll__inner" ref={contentRef}>
 
         <header className="topbar">
           <button className="icon-btn" aria-label="Menu" onClick={() => { haptic(); setMenuOpen(true); }}>
@@ -206,6 +187,7 @@ export default function App() {
           {fetchedAt && <>Updated {ago(fetchedAt)} · </>}
           Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a>
         </footer>
+        </div>
       </main>
 
       <SearchPage

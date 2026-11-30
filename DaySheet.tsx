@@ -80,14 +80,14 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
       const y = e.touches[0].clientY;
       const d = y - startY;
       if (!dragging) {
-        if (d > 6 && (fromTop || scroller.scrollTop <= 0)) {
+        if (d > 2 && (fromTop || scroller.scrollTop <= 0)) {
           dragging = true;
           sheet.style.transition = 'none';
           scrim.style.transition = 'none';
-        } else if (d < -6 && !fromTop) { tracking = false; return; } // normal upward scroll
+        } else if (d < -2 && !fromTop) { tracking = false; return; } // normal upward scroll
         else return;
       }
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       const now = performance.now();
       vel = (y - lastY) / Math.max(1, now - lastT);
       lastY = y; lastT = now;
