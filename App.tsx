@@ -13,7 +13,8 @@ import { useSwipePlaces } from './useSwipePlaces';
 import { getDevicePosition, reverseGeocode } from './api';
 import { store } from './storage';
 import { codeInfo } from './weatherCodes';
-import { ago, temp } from './format';
+import { distanceKm, moonOn, nowcast, stormLabel, upcomingStorms } from './insights';
+import { ago, hourLabel, temp } from './format';
 import { haptic } from './haptics';
 import { onSwMessage } from './sw';
 import type { Place, Settings } from './types';
@@ -94,17 +95,49 @@ export default function App() {
     store.setSettings(s);
   };
 
-  // ---- share ----
-  const canShare = typeof navigator.share === 'function';
+  // ---- share: a picture card of the current weather ----
+  const canShare = true;
   const share = async () => {
     if (!data || !place) return;
     try {
-      await navigator.share({
-        title: `Weather in ${place.name}`,
-        text: `${temp(data.current.temperature_2m, settings)}° and ${codeInfo(data.current.weather_code).label.toLowerCase()} in ${place.name} right now.`
-      });
+      const { shareCard } = await import('./shareCard'); // loaded only when needed
+      const how = await shareCard(data, place, settings);
+      if (how === 'downloaded') showToast('Weather card saved');
     } catch { /* cancelled */ }
   };
+
+  // ---- open the nearest saved place (only if location access was already granted: never prompts) ----
+  const lastAuto = useRef(0);
+  const autoNearest = useCallback(async () => {
+    if (!settings.autoNearest || !navigator.onLine) return;
+    lastAuto.current = Date.now();
+    try {
+      const perm = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+      if (perm?.state !== 'granted') return;
+      const pos = await getDevicePosition();
+      const { latitude: lat, longitude: lon } = pos.coords;
+      const cur = store.getSelected();
+      const near = store.getPlaces()
+        .map((p) => ({ p, d: distanceKm(lat, lon, p.lat, p.lon) }))
+        .sort((a, b) => a.d - b.d)[0];
+      if (near && near.d <= 25) {
+        if (near.p.id !== cur?.id) {
+          setPlace(near.p); store.setSelected(near.p);
+          showToast(`Showing ${near.p.name} · nearest saved place`);
+        }
+      } else if (cur?.isDevice && distanceKm(lat, lon, cur.lat, cur.lon) > 2) {
+        const named = await reverseGeocode(lat, lon);
+        const p = { ...cur, name: named.name, region: named.region, lat, lon };
+        setPlace(p); store.setSelected(p);
+      }
+    } catch { /* location unavailable: stay put */ }
+  }, [settings.autoNearest, showToast]);
+  useEffect(() => {
+    const t = setTimeout(autoNearest, 1200);
+    const onVis = () => { if (document.visibilityState === 'visible' && Date.now() - lastAuto.current > 20 * 60 * 1000) autoNearest(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [autoNearest]);
 
   // ---- pull to refresh (native-feeling, no re-render per frame) ----
   const doRefresh = useCallback(async () => {
@@ -137,10 +170,13 @@ export default function App() {
   const isDay = data.current.is_day === 1;
   const heavy = [65, 82, 75, 86, 99].includes(data.current.weather_code);
   const savedIdx = place ? saved.findIndex((p) => p.id === place.id) : -1;
+  const rainLine = nowcast(data);
+  const storm = upcomingStorms(data);
+  const moon = moonOn(new Date());
 
   return (
     <div className="app">
-      <SkyStack kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} />
+      <SkyStack kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} moonPhase={Math.round(moon.phase * 100) / 100} />
 
 
       <main
@@ -189,6 +225,13 @@ export default function App() {
             <div className="hero__temp">{temp(data.current.temperature_2m, settings)}<span aria-label="degrees" /></div>
             <div className="hero__label">{info.label}</div>
             <div className="hero__feels">Feels like {temp(data.current.apparent_temperature, settings)}°</div>
+            {rainLine && <div className="hero__now">{rainLine}</div>}
+            {storm && (
+              <div className={`storm storm--${storm.level}`}>
+                <svg width="12" height="16" viewBox="0 0 12 16" aria-hidden="true"><path d="M7 0 L1 9 H5 L4 16 L11 6 H7 L8 0Z" fill="currentColor" /></svg>
+                {stormLabel[storm.level]} chance of thunder · {hourLabel(storm.time) === hourLabel(data.current.time) ? 'now' : `around ${hourLabel(storm.time)}`}
+              </div>
+            )}
           </div>
           {saved.length > 1 && savedIdx >= 0 && (
             <div className="dots" aria-hidden="true">

@@ -9,6 +9,7 @@ export interface Place {
 
 export interface Forecast {
   timezone: string;
+  source?: 'ukmo'; // Met Office model was used
   current: {
     time: string;
     temperature_2m: number;
@@ -39,6 +40,7 @@ export interface Forecast {
     visibility?: number[];    // m
     relative_humidity_2m?: number[];
     pressure_msl?: number[];
+    cape?: number[];          // J/kg: storm energy
   };
   minutely_15?: {
     time: string[];
@@ -75,4 +77,5 @@ export type WindUnit = 'mph' | 'kmh';
 export interface Settings {
   temp: TempUnit;
   wind: WindUnit;
+  autoNearest?: boolean; // open the nearest saved place on launch
 }

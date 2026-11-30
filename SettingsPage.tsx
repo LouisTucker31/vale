@@ -42,7 +42,8 @@ export function SettingsPage(p: Props) {
       footer={
         <p className="credits">
           {p.fetchedAt && <>Forecast updated {ago(p.fetchedAt)}.<br /></>}
-          Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0).
+          Forecast from the UK Met Office model, with gaps filled by Open-Meteo.
+          <br />Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a> (CC BY 4.0).
           <br />App v{__APP_VERSION__} · updates install automatically
         </p>
       }
@@ -83,10 +84,18 @@ export function SettingsPage(p: Props) {
         </div>
       </div>
 
+      <div className="settings">
+        <label className="setting">
+          <span>Open nearest saved place<small>Uses your location only if you've already allowed it</small></span>
+          <input type="checkbox" className="switch" checked={p.settings.autoNearest !== false}
+            onChange={(e) => p.onSettings({ ...p.settings, autoNearest: e.target.checked })} />
+        </label>
+      </div>
+
       {p.canShare && (
         <button className="row row--action" onClick={p.onShare}>
           <span className="row__icon"><ShareIcon /></span>
-          <span className="row__main">Share current weather</span>
+          <span className="row__main">Share weather card<small>A picture of today's weather for messages or socials</small></span>
         </button>
       )}
     </Page>

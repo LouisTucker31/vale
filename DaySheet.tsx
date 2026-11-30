@@ -8,6 +8,8 @@ import {
 } from './format';
 import { currentHourIndex } from './ForecastSections';
 import { haptic } from './haptics';
+import { dayStorms, moonOn, stormLabel } from './insights';
+import { MoonIcon } from './MoonIcon';
 import type { Forecast, Settings } from './types';
 
 interface Props {
@@ -245,6 +247,7 @@ export function DaySheet({ open, day, onDay, onClose, f, s }: Props) {
           <section className="details" aria-label="Conditions">
             {d.tiles.map((it) => (
               <div key={it.label} className="glass tile">
+                {it.icon && <span className="tile__icon">{it.icon}</span>}
                 <span className="tile__label">{it.label}</span>
                 <span className="tile__value">{it.value}<small>{it.unit}</small></span>
                 <span className="tile__sub">{it.sub}</span>
@@ -352,6 +355,13 @@ function buildDay(f: Forecast, s: Settings, i: number) {
   const domDir = f.daily.wind_direction_10m_dominant?.[i];
   const windSummary = `Max ${W(windMax)} · gusts ${W(gustMax)} ${windUnit(s)}${domDir != null ? ` · from ${compass(domDir)}` : ''}`;
 
+  // thunder potential (atmospheric energy + chance of rain) and the moon for this day
+  const storm = dayStorms(f, idx);
+  const peakK = H.cape ? idx.reduce((a, k) => ((H.cape![k] ?? 0) > (H.cape![a] ?? 0) ? k : a), idx[0]) : idx[0];
+  const stormPeak = idx.length ? hourLabel(H.time[peakK]) : '';
+  const [yy, mm, dd] = date.split('-').map(Number);
+  const moon = moonOn(new Date(yy, mm - 1, dd, isToday ? new Date().getHours() : 22));
+
   // tiles (current values for today, day summaries otherwise)
   const c = f.current;
   const dayAvg = (arr?: number[]) => (arr ? avg(idx.map((k) => arr[k]).filter((v) => v != null)) : NaN);
@@ -373,8 +383,10 @@ function buildDay(f: Forecast, s: Settings, i: number) {
     { label: 'Visibility', value: vis ? (vis.value >= 10 ? `${Math.round(vis.value)}` : vis.value.toFixed(1)) : '—', unit: vis?.unit ?? '', sub: visM != null && !Number.isNaN(visM) ? visibilityLabel(visM) : 'Not available' },
     { label: 'Sunshine', value: sun != null ? (sun / 3600).toFixed(1) : '—', unit: 'hrs', sub: daylight != null ? `of ${durationLabel(daylight)} daylight` : '' },
     { label: 'Sunrise', value: clockLabel(f.daily.sunrise[i]), unit: '', sub: `Sunset ${clockLabel(f.daily.sunset[i])}` },
-    { label: isToday ? 'Pressure' : 'Avg pressure', value: Number.isNaN(pres) ? '—' : `${Math.round(pres)}`, unit: 'hPa', sub: pres >= 1020 ? 'High' : pres <= 1000 ? 'Low' : 'Normal' }
-  ];
+    { label: isToday ? 'Pressure' : 'Avg pressure', value: Number.isNaN(pres) ? '—' : `${Math.round(pres)}`, unit: 'hPa', sub: pres >= 1020 ? 'High' : pres <= 1000 ? 'Low' : 'Normal' },
+    { label: 'Thunder', value: stormLabel[storm], unit: '', sub: storm ? `Peak around ${stormPeak}` : 'No storms expected' },
+    { label: 'Moon', value: `${Math.round(moon.illumination * 100)}`, unit: '% lit', sub: moon.name, icon: <MoonIcon phase={moon.phase} size={30} /> }
+  ] as { label: string; value: string; unit: string; sub: string; icon?: ReactNode }[];
 
   return {
     title: fullDayLabel(date),

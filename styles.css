@@ -402,3 +402,27 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .fade-in { animation: fadeIn 0.45s ease both; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 .dots span { transition: width 0.3s ease, background 0.3s ease; }
+
+/* rain-in-20-minutes line + thunder alert under the temperature */
+.hero__now { margin-top: 10px; font-size: 15px; color: #cfe3ff; letter-spacing: 0.01em; }
+.storm {
+  display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; padding: 6px 12px; border-radius: 99px;
+  font-size: 13px; font-weight: 500; color: #ffe7a8; background: rgba(255, 210, 90, 0.12); border: 1px solid rgba(255, 210, 90, 0.28);
+}
+.storm--3 { color: #ffd0a8; background: rgba(255, 150, 80, 0.16); border-color: rgba(255, 150, 80, 0.38); }
+
+/* tile with an icon (moon) */
+.tile { position: relative; }
+.tile__icon { position: absolute; top: 12px; right: 12px; }
+
+/* settings: toggle row */
+.setting small, .row__main small { display: block; font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.setting > span { display: flex; flex-direction: column; padding-right: 12px; }
+.switch {
+  -webkit-appearance: none; appearance: none; flex: none; width: 50px; height: 30px; border-radius: 99px; margin: 0;
+  background: rgba(255, 255, 255, 0.16); position: relative; transition: background 0.2s; cursor: pointer;
+}
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform 0.22s cubic-bezier(0.3, 0.9, 0.3, 1); box-shadow: 0 2px 6px rgba(0,0,0,0.25); }
+.switch:checked { background: linear-gradient(160deg, #fbe3c7, #e7b48f); }
+.switch:checked::after { transform: translateX(20px); }
+.settings label.setting { height: auto; min-height: 58px; padding: 8px 0; }

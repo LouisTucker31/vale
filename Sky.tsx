@@ -1,4 +1,5 @@
 import { memo, useEffect, useId, useMemo, useState } from 'react';
+import { moonPath } from './MoonIcon';
 import type { SkyKind } from './weatherCodes';
 
 interface Props {
@@ -6,11 +7,12 @@ interface Props {
   isDay: boolean;
   heavy?: boolean; // heavier precipitation
   dim?: boolean;   // darken while scrolled so lists stay readable
+  moonPhase?: number; // 0 new → 0.5 full
 }
 
 type Palette = [string, string, string, string];
 
-const DAY: Record<SkyKind, Palette> = {
+export const DAY: Record<SkyKind, Palette> = {
   clear: ['#3f6fae', '#6f9fd3', '#b9cfe3', '#e9c9a4'],
   partly: ['#3c4a6b', '#6a7698', '#b5a7b3', '#e2b48d'],
   cloudy: ['#3f4658', '#5f6679', '#868b9b', '#a6a2a8'],
@@ -19,7 +21,7 @@ const DAY: Record<SkyKind, Palette> = {
   storm: ['#1b202c', '#2c3141', '#454657', '#5d5662'],
   snow: ['#5c6a82', '#8794aa', '#b6bfcc', '#d9dde4']
 };
-const NIGHT: Palette = ['#070b1c', '#121a35', '#26304f', '#3e3f5c'];
+export const NIGHT: Palette = ['#070b1c', '#121a35', '#26304f', '#3e3f5c'];
 
 const SUN_GLOW: Record<SkyKind, number> = { clear: 1, partly: 0.95, cloudy: 0.25, fog: 0.35, rain: 0.8, storm: 0.15, snow: 0.4 };
 const CLOUD_AMOUNT: Record<SkyKind, number> = { clear: 0, partly: 0.8, cloudy: 1, fog: 0.6, rain: 1, storm: 1, snow: 1 };
@@ -37,7 +39,7 @@ const PUFFS: [number, number, number][] = [
   [178, 140, 26], [228, 128, 24], [270, 160, 26], [140, 172, 24], [105, 215, 26], [312, 215, 24]
 ];
 
-export const Sky = memo(function Sky({ kind, isDay, heavy, dim }: Props) {
+export const Sky = memo(function Sky({ kind, isDay, heavy, dim, moonPhase = 0.5 }: Props) {
   const u = useId().replace(/:/g, '');
   const pal = isDay ? DAY[kind] : NIGHT;
   const glow = isDay ? SUN_GLOW[kind] : 0;
@@ -129,7 +131,10 @@ export const Sky = memo(function Sky({ kind, isDay, heavy, dim }: Props) {
         {night && (
           <g>
             <circle cx="290" cy="170" r="150" fill={`url(#${u}moonGlow)`} />
-            <circle cx="290" cy="170" r="32" fill={`url(#${u}moonDisc)`} opacity={kind === 'clear' || kind === 'partly' ? 1 : 0.35} />
+            <g opacity={kind === 'clear' || kind === 'partly' ? 1 : 0.35}>
+              <circle cx="290" cy="170" r="32" fill="#d8dcf0" opacity=".1" />
+              <path d={moonPath(290, 170, 32, moonPhase)} fill={`url(#${u}moonDisc)`} />
+            </g>
           </g>
         )}
       </svg>
