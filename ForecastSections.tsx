@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { WeatherIcon } from './WeatherIcon';
 import { codeIcon } from './weatherCodes';
 import { dayLabel, hourLabel, temp } from './format';
@@ -9,7 +10,7 @@ export function currentHourIndex(f: Forecast) {
   return i < 0 ? 0 : i;
 }
 
-export function HourlyStrip({ f, s, onOpen }: { f: Forecast; s: Settings; onOpen: () => void }) {
+export const HourlyStrip = memo(function HourlyStrip({ f, s, onOpen }: { f: Forecast; s: Settings; onOpen: () => void }) {
   const start = currentHourIndex(f);
   const hours = f.hourly.time.slice(start, start + 25).map((t, k) => {
     const i = start + k;
@@ -37,9 +38,9 @@ export function HourlyStrip({ f, s, onOpen }: { f: Forecast; s: Settings; onOpen
       </div>
     </section>
   );
-}
+});
 
-export function DailyList({ f, s, onSelect }: { f: Forecast; s: Settings; onSelect: (i: number) => void }) {
+export const DailyList = memo(function DailyList({ f, s, onSelect }: { f: Forecast; s: Settings; onSelect: (i: number) => void }) {
   const days = f.daily.time.slice(0, 7);
   return (
     <section className="daily" aria-label="7-day forecast">
@@ -57,4 +58,4 @@ export function DailyList({ f, s, onSelect }: { f: Forecast; s: Settings; onSele
       ))}
     </section>
   );
-}
+});

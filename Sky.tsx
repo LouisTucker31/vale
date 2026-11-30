@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { memo, useEffect, useId, useMemo, useState } from 'react';
 import type { SkyKind } from './weatherCodes';
 
 interface Props {
@@ -37,7 +37,7 @@ const PUFFS: [number, number, number][] = [
   [178, 140, 26], [228, 128, 24], [270, 160, 26], [140, 172, 24], [105, 215, 26], [312, 215, 24]
 ];
 
-export function Sky({ kind, isDay, heavy, dim }: Props) {
+export const Sky = memo(function Sky({ kind, isDay, heavy, dim }: Props) {
   const u = useId().replace(/:/g, '');
   const pal = isDay ? DAY[kind] : NIGHT;
   const glow = isDay ? SUN_GLOW[kind] : 0;
@@ -46,29 +46,18 @@ export function Sky({ kind, isDay, heavy, dim }: Props) {
   const stars = night && (kind === 'clear' || kind === 'partly');
   const precip = kind === 'rain' || kind === 'storm' ? 'rain' : kind === 'snow' ? 'snow' : null;
 
-  const particles = useMemo(() => {
-    const n = precip === 'snow' ? 45 : heavy || kind === 'storm' ? 90 : 55;
-    return Array.from({ length: n }, (_, i) => ({
-      left: (i * 37.3) % 100,
-      delay: -((i * 0.731) % 2.5),
-      dur: precip === 'snow' ? 6 + ((i * 1.7) % 5) : 0.7 + ((i * 0.13) % 0.5),
-      op: 0.25 + ((i * 0.17) % 0.5),
-      top: 26 + ((i * 3.1) % 12)
-    }));
-  }, [precip, heavy, kind]);
-
   const starField = useMemo(
-    () => Array.from({ length: 60 }, (_, i) => ({ x: (i * 67.1) % 400, y: (i * 41.7) % 420, r: 0.4 + ((i * 7) % 10) / 12, d: (i % 5) * 0.8 })),
+    () => Array.from({ length: 60 }, (_, i) => ({ x: (i * 67.1) % 400, y: (i * 41.7) % 420, r: 0.4 + ((i * 7) % 10) / 12 })),
     []
   );
 
   const cloudBase = night ? ['#4a5170', '#262c45'] : kind === 'storm' ? ['#6b6d80', '#2f3242'] : kind === 'clear' ? ['#ffffff', '#c9d4e4'] : ['#e7e9f2', '#5d6580'];
   const rim = night ? '#9aa3c7' : '#ffd79a';
 
-  return (
-    <div className={`sky sky--${kind} ${night ? 'sky--night' : ''}`} aria-hidden="true">
-      <svg className="sky__svg" viewBox="0 0 400 860" preserveAspectRatio="xMidYMin slice">
-        <defs>
+  const VB = '0 0 400 860';
+  const AR = 'xMidYMin slice';
+  const defsEl = (
+    <defs>
           <linearGradient id={`${u}skyBg`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0" stopColor={pal[0]} />
             <stop offset=".35" stopColor={pal[1]} />
@@ -121,18 +110,16 @@ export function Sky({ kind, isDay, heavy, dim }: Props) {
           <filter id={`${u}mist`} x="-30%" y="-50%" width="160%" height="200%">
             <feGaussianBlur stdDeviation="14" />
           </filter>
-        </defs>
+    </defs>
+  );
 
+  // Drawn as a few still layers. Only whole layers move (cloud drift, mist drift, rain, star
+  // twinkle), which the phone's GPU can do without redrawing the blurred artwork every frame.
+  return (
+    <div className={`sky sky--${kind} ${night ? 'sky--night' : ''}`} aria-hidden="true">
+      <svg className="sky__svg" viewBox={VB} preserveAspectRatio={AR}>
+        {defsEl}
         <rect width="400" height="860" fill={`url(#${u}skyBg)`} />
-
-        {stars && (
-          <g className="sky__stars">
-            {starField.map((s, i) => (
-              <circle key={i} cx={s.x} cy={s.y} r={s.r} fill="#fff" style={{ animationDelay: `${s.d}s` }} />
-            ))}
-          </g>
-        )}
-
         {glow > 0 && (
           <g opacity={glow}>
             <circle cx="285" cy="185" r="260" fill={`url(#${u}sunGlow)`} />
@@ -145,40 +132,56 @@ export function Sky({ kind, isDay, heavy, dim }: Props) {
             <circle cx="290" cy="170" r="32" fill={`url(#${u}moonDisc)`} opacity={kind === 'clear' || kind === 'partly' ? 1 : 0.35} />
           </g>
         )}
-
-        {cloudAmt > 0 && (
-          <g className="sky__cloud" opacity={cloudAmt}>
-          <g transform="translate(0 -28)" filter={`url(#${u}soft)`}>
-            <g fill={`url(#${u}cloudFill)`}>
-              {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
-            </g>
-            <g fill={`url(#${u}puffHi)`}>
-              {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
-            </g>
-            {(glow > 0.3 || night) && (
-              <g fill={`url(#${u}cloudRim)`} opacity={night ? 0.35 : glow * 0.9}>
-                {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
-              </g>
-            )}
-          </g>
-          </g>
-        )}
-
-        {/* Misty hills */}
-        <g className="sky__hills">
-          <path d="M-20 560 C40 520 90 505 140 528 C190 548 220 500 270 492 C320 485 360 520 420 505 L420 860 L-20 860 Z" fill={`url(#${u}hillBack)`} opacity=".75" />
-          <ellipse className="sky__mist sky__mist--a" cx="120" cy="560" rx="220" ry="34" fill="#c7c9d6" opacity=".28" filter={`url(#${u}mist)`} />
-          <path d="M-20 640 C50 600 110 590 170 612 C230 632 280 585 340 590 C380 594 400 610 420 605 L420 860 L-20 860 Z" fill={`url(#${u}hillFront)`} />
-          <ellipse className="sky__mist sky__mist--b" cx="300" cy="640" rx="240" ry="38" fill="#c7c9d6" opacity=".22" filter={`url(#${u}mist)`} />
-          <ellipse className="sky__mist sky__mist--a" cx="80" cy="720" rx="260" ry="40" fill="#b9bccb" opacity=".16" filter={`url(#${u}mist)`} />
-        </g>
       </svg>
 
+      {stars && [0, 1].map((half) => (
+        // two star layers twinkling out of step
+        <div key={half} className={`sky__layer sky__stars sky__stars--${half}`}>
+          <svg className="sky__svg" viewBox={VB} preserveAspectRatio={AR}>
+            {starField.filter((_, i) => i % 2 === half).map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.r} fill="#fff" />)}
+          </svg>
+        </div>
+      ))}
+
+      {cloudAmt > 0 && (
+        <div className="sky__layer sky__cloud" style={{ opacity: cloudAmt }}>
+          <svg className="sky__svg" viewBox={VB} preserveAspectRatio={AR}>
+            <g transform="translate(0 -28)" filter={`url(#${u}soft)`}>
+              <g fill={`url(#${u}cloudFill)`}>
+                {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
+              </g>
+              <g fill={`url(#${u}puffHi)`}>
+                {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
+              </g>
+              {(glow > 0.3 || night) && (
+                <g fill={`url(#${u}cloudRim)`} opacity={night ? 0.35 : glow * 0.9}>
+                  {PUFFS.map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} />)}
+                </g>
+              )}
+            </g>
+          </svg>
+        </div>
+      )}
+
+      {/* Misty hills (still) */}
+      <svg className="sky__svg" viewBox={VB} preserveAspectRatio={AR}>
+        <path d="M-20 560 C40 520 90 505 140 528 C190 548 220 500 270 492 C320 485 360 520 420 505 L420 860 L-20 860 Z" fill={`url(#${u}hillBack)`} opacity=".75" />
+        <path d="M-20 640 C50 600 110 590 170 612 C230 632 280 585 340 590 C380 594 400 610 420 605 L420 860 L-20 860 Z" fill={`url(#${u}hillFront)`} />
+      </svg>
+      {/* Mist drifting over the hills */}
+      <div className="sky__layer sky__mist">
+        <svg className="sky__svg" viewBox={VB} preserveAspectRatio={AR}>
+          <ellipse cx="120" cy="560" rx="220" ry="34" fill="#c7c9d6" opacity=".22" filter={`url(#${u}mist)`} />
+          <ellipse cx="300" cy="640" rx="240" ry="38" fill="#c7c9d6" opacity=".22" filter={`url(#${u}mist)`} />
+          <ellipse cx="80" cy="720" rx="260" ry="40" fill="#b9bccb" opacity=".16" filter={`url(#${u}mist)`} />
+        </svg>
+      </div>
+
       {precip && (
-        <div className={`precip precip--${precip}`}>
-          {particles.map((p, i) => (
-            <span key={i} style={{ left: `${p.left}%`, top: `${p.top}%`, animationDelay: `${p.delay}s`, animationDuration: `${p.dur}s`, opacity: p.op }} />
-          ))}
+        <div className={`precip precip--${precip} ${heavy || kind === 'storm' ? 'precip--heavy' : ''}`}>
+          <i className="precip__far" />
+          <i className="precip__near" />
+          {(heavy || kind === 'storm') && <i className="precip__extra" />}
         </div>
       )}
       {kind === 'storm' && <div className="flash" />}
@@ -187,7 +190,7 @@ export function Sky({ kind, isDay, heavy, dim }: Props) {
       <div className={`sky__dim ${dim ? 'is-on' : ''}`} />
     </div>
   );
-}
+});
 
 /** Cross-fades between skies when the conditions (or the place) change. */
 export function SkyStack(props: Props) {

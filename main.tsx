@@ -10,11 +10,12 @@ import App from './App';
 import { setupServiceWorker } from './sw';
 
 // True full-screen height for iOS home-screen apps (fixes the strip at the bottom)
+let lastH = 0;
 function setAppHeight() {
   const standalone = (navigator as Navigator & { standalone?: boolean }).standalone || matchMedia('(display-mode: standalone)').matches;
   const portrait = window.innerHeight >= window.innerWidth;
   const h = standalone && portrait ? Math.max(window.innerHeight, screen.height) : window.innerHeight;
-  document.documentElement.style.setProperty('--app-h', `${h}px`);
+  if (h !== lastH) { lastH = h; document.documentElement.style.setProperty('--app-h', `${h}px`); } // avoid relayout when unchanged (e.g. keyboard)
 }
 setAppHeight();
 window.addEventListener('resize', setAppHeight);

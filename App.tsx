@@ -29,7 +29,16 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [dayOpen, setDayOpen] = useState(false);
   const [day, setDay] = useState(0);
-  const openDay = (i: number) => { haptic(); setDay(i); setDayOpen(true); };
+  const openDay = useCallback((i: number) => { haptic(); setDay(i); setDayOpen(true); }, []);
+  const openToday = useCallback(() => openDay(0), [openDay]);
+
+  // While a page or the day panel covers the home screen, pause the sky's animation (saves the GPU)
+  const covered = searchOpen || menuOpen || dayOpen;
+  useEffect(() => {
+    if (!covered) { document.documentElement.classList.remove('is-covered'); return; }
+    const t = setTimeout(() => document.documentElement.classList.add('is-covered'), 450); // after the slide-in
+    return () => clearTimeout(t);
+  }, [covered]);
   const [locating, setLocating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const { data, fetchedAt, loading, error, pending, refresh } = useWeather(place, online);
@@ -104,6 +113,7 @@ export default function App() {
   }, [refresh, showToast]);
   const { scrollRef: scroller, contentRef, indicatorRef } = usePullToRefresh(doRefresh, [!!data]);
   const [scrolled, setScrolled] = useState(false);   // dims the sky
+  const scrolledRef = useRef(false);
 
   // ---- swipe left/right between saved places (animated) ----
   const swipeTo = (dir: 1 | -1) => {
@@ -137,7 +147,7 @@ export default function App() {
         className="scroll"
         onScroll={(e) => {
           const y = (e.target as HTMLElement).scrollTop;
-          setScrolled(y > 140);
+          if ((y > 140) !== scrolledRef.current) { scrolledRef.current = y > 140; setScrolled(y > 140); } // re-render only when crossing
         }}
       >
         <div className="ptr" ref={indicatorRef} aria-hidden="true">
@@ -183,7 +193,7 @@ export default function App() {
           )}
         </section>
 
-        <HourlyStrip f={data} s={settings} onOpen={() => openDay(0)} />
+        <HourlyStrip f={data} s={settings} onOpen={openToday} />
         <DailyList f={data} s={settings} onSelect={openDay} />
 
         <footer className="foot">
