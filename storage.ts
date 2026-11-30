@@ -23,10 +23,23 @@ function write(key: string, value: unknown) {
   }
 }
 
+// Older saves may hold official long country names; show the everyday one instead
+const LONG_NAMES: Record<string, string> = {
+  'United Kingdom of Great Britain and Northern Ireland': 'United Kingdom',
+  'United Kingdom of Great Britain and Northern Ireland (the)': 'United Kingdom',
+  'United States of America': 'United States',
+  'United States of America (the)': 'United States',
+  'Russian Federation': 'Russia',
+  'Korea (the Republic of)': 'South Korea',
+  'Netherlands (the)': 'Netherlands',
+  'Viet Nam': 'Vietnam'
+};
+const tidy = <T extends Place | null>(p: T): T => (p && LONG_NAMES[p.region] ? { ...p, region: LONG_NAMES[p.region] } : p);
+
 export const store = {
-  getPlaces: () => read<Place[]>(K.places, []),
+  getPlaces: () => read<Place[]>(K.places, []).map(tidy),
   setPlaces: (p: Place[]) => write(K.places, p),
-  getSelected: () => read<Place | null>(K.selected, null),
+  getSelected: () => tidy(read<Place | null>(K.selected, null)),
   setSelected: (p: Place) => write(K.selected, p),
   getSettings: () => read<Settings>(K.settings, { temp: 'c', wind: 'mph' }),
   setSettings: (s: Settings) => write(K.settings, s),

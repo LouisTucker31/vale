@@ -97,7 +97,6 @@ export default function App() {
   const touch = useRef<{ x: number; y: number; pulling: boolean; axis: 'x' | 'y' | null } | null>(null);
   const [pull, setPull] = useState(0);
   const [scrolled, setScrolled] = useState(false);   // dims the sky
-  const [collapsed, setCollapsed] = useState(false); // shrinks the header
 
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -151,25 +150,12 @@ export default function App() {
     <div className="app">
       <Sky kind={info.sky} isDay={isDay} heavy={heavy} dim={scrolled} />
 
-      <header className={`topbar ${collapsed ? 'is-collapsed' : ''}`}>
-        <button className="icon-btn" aria-label="Menu" onClick={() => { haptic(); setMenuOpen(true); }}>
-          <MenuIcon />
-        </button>
-        <button className="place" onClick={() => { haptic(); setSearchOpen(true); }} aria-label="Change location">
-          <span className="place__name"><PinIcon />{place?.name}</span>
-          {place?.region && <span className="place__region">{place.region}</span>}
-        </button>
-        <button className="icon-btn" aria-label="Search locations" onClick={() => { haptic(); setSearchOpen(true); }}>
-          <SearchIcon size={25} />
-        </button>
-      </header>
 
       <main
         ref={scroller}
         className="scroll"
         onScroll={(e) => {
           const y = (e.target as HTMLElement).scrollTop;
-          setCollapsed(y > 30);
           setScrolled(y > 140);
         }}
         onTouchStart={onTouchStart}
@@ -180,6 +166,19 @@ export default function App() {
           <span className={`spinner spinner--sm ${pull >= PULL_TRIGGER ? 'is-ready' : ''}`} style={{ transform: `rotate(${pull * 4}deg)` }} />
         </div>
         {loading && pull === 0 && <div className="loading-bar" />}
+
+        <header className="topbar">
+          <button className="icon-btn" aria-label="Menu" onClick={() => { haptic(); setMenuOpen(true); }}>
+            <MenuIcon />
+          </button>
+          <button className="place" onClick={() => { haptic(); setSearchOpen(true); }} aria-label="Change location">
+            <span className="place__name"><PinIcon />{place?.name}</span>
+            {place?.region && <span className="place__region">{place.region}</span>}
+          </button>
+          <button className="icon-btn" aria-label="Search locations" onClick={() => { haptic(); setSearchOpen(true); }}>
+            <SearchIcon size={25} />
+          </button>
+        </header>
 
         {!online && fetchedAt && (
           <div className="banner">Offline · showing forecast from {ago(fetchedAt)}</div>
