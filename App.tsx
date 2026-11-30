@@ -123,7 +123,8 @@ export default function App() {
     setPlace(saved[next]);
     store.setSelected(saved[next]);
   };
-  useSwipePlaces(scroller, contentRef, saved.length, swipeTo, !!data);
+  const heroRef = useRef<HTMLDivElement>(null);
+  useSwipePlaces(scroller, heroRef, saved.length, swipeTo, !!data);
 
   // ---- states without data ----
   if (!data) {
@@ -164,7 +165,7 @@ export default function App() {
             <MenuIcon />
           </button>
           <button className="place" onClick={() => { haptic(); setSearchOpen(true); }} aria-label="Change location">
-            <span className="place__name"><PinIcon />{place?.name}</span>
+            <span key={place?.id} className="place__name fade-in"><PinIcon />{place?.name}</span>
             {place?.region && <span className="place__region">{place.region}</span>}
           </button>
           <button className="icon-btn" aria-label="Search locations" onClick={() => { haptic(); setSearchOpen(true); }}>
@@ -183,9 +184,12 @@ export default function App() {
         )}
 
         <section className="hero">
-          <div className="hero__temp">{temp(data.current.temperature_2m, settings)}<span aria-label="degrees" /></div>
-          <div className="hero__label">{info.label}</div>
-          <div className="hero__feels">Feels like {temp(data.current.apparent_temperature, settings)}°</div>
+          {/* only this block slides when you swipe between places */}
+          <div className="hero__slide" ref={heroRef}>
+            <div className="hero__temp">{temp(data.current.temperature_2m, settings)}<span aria-label="degrees" /></div>
+            <div className="hero__label">{info.label}</div>
+            <div className="hero__feels">Feels like {temp(data.current.apparent_temperature, settings)}°</div>
+          </div>
           {saved.length > 1 && savedIdx >= 0 && (
             <div className="dots" aria-hidden="true">
               {saved.map((p, i) => <span key={p.id} className={i === savedIdx ? 'is-on' : ''} />)}
@@ -193,8 +197,11 @@ export default function App() {
           )}
         </section>
 
-        <HourlyStrip f={data} s={settings} onOpen={openToday} />
-        <DailyList f={data} s={settings} onSelect={openDay} />
+        {/* the rest stays in place and gently fades to the new place's forecast */}
+        <div key={place?.id} className="fade-in">
+          <HourlyStrip f={data} s={settings} onOpen={openToday} />
+          <DailyList f={data} s={settings} onSelect={openDay} />
+        </div>
 
         <footer className="foot">
           {fetchedAt && <>Updated {ago(fetchedAt)} · </>}

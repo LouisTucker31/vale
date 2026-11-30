@@ -398,3 +398,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid rgba(255, 255, 25
 .chips button:active { transform: scale(0.95); }
 .scroll__inner { transition: opacity 0.3s ease; }
 .scroll__inner.is-pending .hero, .scroll__inner.is-pending .hourly, .scroll__inner.is-pending .daily { opacity: 0.4; transition: opacity 0.3s ease; }
+.hero__slide { will-change: transform, opacity; }
+.fade-in { animation: fadeIn 0.45s ease both; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.dots span { transition: width 0.3s ease, background 0.3s ease; }

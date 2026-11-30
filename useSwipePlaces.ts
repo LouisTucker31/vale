@@ -3,7 +3,8 @@ import { haptic } from './haptics';
 
 /**
  * Swipe left/right on the home screen to move between saved places.
- * The content follows your finger, then slides off and the next place slides in from the other side.
+ * Only the temperature block follows your finger, slides off, and the next place's slides in from the other side.
+ * The header, dots and forecast lists stay put (they fade to the new place) and the sky cross-fades.
  * All movement is written straight to the element's style (no React re-render per frame).
  */
 export function useSwipePlaces(
@@ -27,7 +28,7 @@ export function useSwipePlaces(
     const paint = () => {
       raf = 0;
       el.style.transform = dx ? `translate3d(${dx}px, 0, 0)` : '';
-      el.style.opacity = dx ? String(1 - Math.min(0.55, Math.abs(dx) / width())) : '';
+      el.style.opacity = dx ? String(1 - Math.min(0.7, Math.abs(dx) / (width() * 0.6))) : '';
     };
     const set = (x: number, opacity: number | null, ms: number) => {
       el.style.transition = ms ? `transform ${ms}ms cubic-bezier(0.25, 0.8, 0.25, 1), opacity ${ms}ms ease` : 'none';
